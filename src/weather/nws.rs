@@ -557,8 +557,19 @@ impl Failure {
     }
 }
 /// The upstream path without its query: alert queries carry the caller's coordinates.
-fn log_path(path: &str) -> &str {
-    path.split_once('?').map_or(path, |(path, _)| path)
+fn log_path(path: &str) -> String {
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    // Paths come from upstream links: escape controls so they cannot start a new log
+    // line or a terminal escape sequence in the human-readable log format.
+    let mut escaped = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c.is_control() {
+            escaped.extend(c.escape_default());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
 }
 /// A field the caller cannot do without, such as forecast periods. A missing one is
 /// logged and becomes the generic upstream error.

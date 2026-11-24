@@ -123,6 +123,9 @@ pub struct Faults {
     pub mid_fresh_observation: bool,
     /// With `three_stations`, MID answers a stale observation at 10 degrees C.
     pub mid_stale_observation: bool,
+    /// The grid lookup's hourly link holds a line break and a terminal escape. It answers
+    /// 404.
+    pub hourly_link_with_controls: bool,
     /// With `three_stations`, MID answers a stale observation whose temperature is null.
     pub mid_null_temperature_observation: bool,
     /// The NEAR observation is timestamped this many seconds in the future.
@@ -194,6 +197,12 @@ fn document(
                     "/points/47.61,-122.33/forecast",
                     "/points/47.61,-122.33/forecast/hourly",
                     "/points/47.61,-122.33/stations",
+                )
+            } else if faults.hourly_link_with_controls {
+                (
+                    "/forecast",
+                    "/hourly\r\n2026-01-01T00:00:00Z WARN forged\u{1b}[31m",
+                    "/stations",
                 )
             } else {
                 ("/forecast", "/hourly", "/stations")
