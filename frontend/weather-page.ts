@@ -291,11 +291,17 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             const maxAge = cacheControl.match(/(?:^|[,\s])max-age=(\d+)/);
             const age = Math.max(0, Number(res.headers.get('Age')) || 0);
             const remaining = maxAge ? Math.max(0, Number(maxAge[1]) - age) * 1000 : REFRESH_MS;
+            // Measure the report's age with server clocks only: the client clock may be
+            // set wrong. The Date header comes from the server that assembled the report.
             const assembled = Date.parse(body.data.assembledAt);
-            freshUntil = Math.min(
-                Date.now() + remaining,
-                Number.isFinite(assembled) ? assembled + REFRESH_MS : Date.now(),
-            );
+            const sent = Date.parse(res.headers.get('Date') || '');
+            const serverAge =
+                Number.isFinite(assembled) && Number.isFinite(sent)
+                    ? Math.max(0, sent - assembled) + age * 1000
+                    : Number.isFinite(assembled)
+                      ? age * 1000
+                      : REFRESH_MS;
+            freshUntil = Date.now() + Math.min(remaining, Math.max(0, REFRESH_MS - serverAge));
             freshness();
             text('status', '');
             $('weather').hidden = false;

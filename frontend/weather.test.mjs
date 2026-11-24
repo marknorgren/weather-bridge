@@ -307,6 +307,29 @@ test('CDN Age and short remaining TTL expire badges before the polling floor', a
     await b.advance(9000);
     assert.equal(b.pending.length, 2);
 });
+test('a client clock ahead of the server does not expire a new report', async () => {
+    const b = page();
+    b.nodes.get('search').trigger('submit');
+    // The client clock reads 03:00; the server assembled and sent the report at 02:57.
+    b.pending[0].resolve(
+        new Response(
+            JSON.stringify({ data: { ...report('checked'), assembledAt: '2026-10-02T02:57:00Z' } }),
+            {
+                headers: {
+                    'content-type': 'application/json',
+                    'cache-control': 'public, max-age=120',
+                    date: 'Fri, 02 Oct 2026 02:57:00 GMT',
+                },
+            },
+        ),
+    );
+    await tick();
+    assert.equal(b.nodes.get('alertBadge').textContent, 'No active alerts');
+    await b.advance(10000);
+    assert.equal(b.pending.length, 1);
+    await b.advance(110000);
+    assert.equal(b.pending.length, 2);
+});
 test('timeout releases refresh request and schedules a retry', async () => {
     const b = await startFresh();
     await b.advance(120000);

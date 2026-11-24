@@ -787,10 +787,9 @@ SOFTWARE.
         const age = Math.max(0, Number(res.headers.get("Age")) || 0);
         const remaining = maxAge ? Math.max(0, Number(maxAge[1]) - age) * 1e3 : REFRESH_MS;
         const assembled = Date.parse(body.data.assembledAt);
-        freshUntil = Math.min(
-          Date.now() + remaining,
-          Number.isFinite(assembled) ? assembled + REFRESH_MS : Date.now()
-        );
+        const sent = Date.parse(res.headers.get("Date") || "");
+        const serverAge = Number.isFinite(assembled) && Number.isFinite(sent) ? Math.max(0, sent - assembled) + age * 1e3 : Number.isFinite(assembled) ? age * 1e3 : REFRESH_MS;
+        freshUntil = Date.now() + Math.min(remaining, Math.max(0, REFRESH_MS - serverAge));
         freshness();
         text("status", "");
         $("weather").hidden = false;
