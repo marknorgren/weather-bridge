@@ -358,6 +358,19 @@ test('observation staleness advances as the displayed report ages', async () => 
     assert.match(b.nodes.get('observed').textContent, /Older observation/);
 });
 
+test('an invalid report time zone falls back to UTC and polling continues', async () => {
+    const b = await startFresh();
+    await b.advance(120000);
+    const data = { ...report('checked'), assembledAt: '2026-10-02T03:02:00Z' };
+    data.location = { ...data.location, timeZone: 'Not/A_Zone' };
+    b.pending[1].resolve(json({ data }));
+    await tick();
+    assert.match(b.nodes.get('locationNote').textContent, /UTC$/);
+    assert.match(b.nodes.get('freshness').textContent, /^Report assembled 3:02:00/);
+    await b.advance(120000);
+    assert.equal(b.pending.length, 3);
+});
+
 test('a degraded refresh displays unavailable alerts rather than an all-clear', async () => {
     const b = await startFresh();
     await b.advance(120000);

@@ -607,6 +607,15 @@ SOFTWARE.
       if (Number.isNaN(date.getTime())) return "Unavailable";
       return new Intl.DateTimeFormat("en-US", { timeZone: reportZone, ...options }).format(date);
     }
+    function validZone(zone) {
+      if (!zone) return "UTC";
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: zone });
+        return zone;
+      } catch {
+        return "UTC";
+      }
+    }
     function quantity(q) {
       return q && typeof q.value === "number" ? `${Math.round(q.value)} ${q.unit}` : "Unavailable";
     }
@@ -817,7 +826,7 @@ SOFTWARE.
       }
     }
     function render(d) {
-      reportZone = d.location.timeZone || "UTC";
+      reportZone = validZone(d.location.timeZone);
       text("location", d.location.name);
       text(
         "locationNote",

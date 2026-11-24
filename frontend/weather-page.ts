@@ -88,6 +88,17 @@ export function mountWeatherPage(environment: PageEnvironment): void {
         if (Number.isNaN(date.getTime())) return 'Unavailable';
         return new Intl.DateTimeFormat('en-US', { timeZone: reportZone, ...options }).format(date);
     }
+    // Upstream data may name a zone this browser does not know; formatting with it would
+    // throw and stop the refresh loop.
+    function validZone(zone: string | null | undefined) {
+        if (!zone) return 'UTC';
+        try {
+            new Intl.DateTimeFormat('en-US', { timeZone: zone });
+            return zone;
+        } catch {
+            return 'UTC';
+        }
+    }
     function quantity(q: components['schemas']['Quantity'] | null) {
         return q && typeof q.value === 'number'
             ? `${Math.round(q.value)} ${q.unit}`
@@ -330,7 +341,7 @@ export function mountWeatherPage(environment: PageEnvironment): void {
         }
     }
     function render(d: components['schemas']['WeatherReport']) {
-        reportZone = d.location.timeZone || 'UTC';
+        reportZone = validZone(d.location.timeZone);
         text('location', d.location.name);
         text(
             'locationNote',
