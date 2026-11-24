@@ -339,7 +339,7 @@ async fn alerts_need_only_the_alerts_request() {
     h.weather.alerts(seattle()).await.unwrap();
     assert_eq!(
         *h.requests.lock().unwrap(),
-        ["/alerts/active?point=47.6062,-122.3321"]
+        ["/alerts/active?point=47.6062,-122.3321&status=actual"]
     );
 }
 #[tokio::test]
@@ -457,7 +457,7 @@ async fn nearby_coordinates_share_one_rounded_upstream_point() {
     assert_eq!(h.hits.load(Ordering::SeqCst), hits + 1);
     assert_eq!(
         h.requests.lock().unwrap().last().unwrap(),
-        "/alerts/active?point=47.6131,-122.3274"
+        "/alerts/active?point=47.6131,-122.3274&status=actual"
     );
     assert_eq!(first["location"]["latitude"], 47.6062);
     assert_eq!(first["location"]["precision"], "coordinates");
@@ -486,7 +486,7 @@ async fn alerts_use_the_precise_point_while_grid_lookup_is_rounded() {
         .filter(|r| r.starts_with("/alerts/"))
         .collect();
     // Alerts retain four decimals instead of sharing the two-decimal grid point.
-    assert_eq!(alerts, ["/alerts/active?point=47.6131,-122.3274"]);
+    assert_eq!(alerts, ["/alerts/active?point=47.6131,-122.3274&status=actual"]);
 }
 #[tokio::test]
 async fn uncached_report_is_not_serialized_by_the_limiter() {

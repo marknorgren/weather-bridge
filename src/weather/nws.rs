@@ -117,11 +117,12 @@ impl UpstreamPath {
             path: format!("/points/{}", point.query()),
         }
     }
-    /// Active alerts for a point, at the four-decimal precision alerts use.
+    /// Active alerts for a point, at the four-decimal precision alerts use. Only actual
+    /// alerts: without the filter NWS also returns test, exercise and system messages.
     pub(super) fn alerts(latitude: f64, longitude: f64) -> Self {
         Self {
             kind: UpstreamKind::Alerts,
-            path: format!("/alerts/active?point={latitude:.4},{longitude:.4}"),
+            path: format!("/alerts/active?point={latitude:.4},{longitude:.4}&status=actual"),
         }
     }
     /// The latest observation from one station.

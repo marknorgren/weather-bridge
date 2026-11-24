@@ -245,7 +245,7 @@ fn document(
         "/forecast" | "/hourly" => {
             json!({"properties":{"updateTime":"2026-09-30T12:00:00Z","periods":[{"name":"Today","startTime":"2026-09-30T13:00:00Z","endTime":"2026-09-30T14:00:00Z","isDaytime":true,"temperature":68,"temperatureUnit":"F","windSpeed":"5 to 10 mph","windDirection":"NW","shortForecast":"Sunny","detailedForecast":"Sunny today.","probabilityOfPrecipitation":{"value":null}}]}})
         }
-        "/alerts/active" if uri.query() == Some("point=0.0000,0.0000") => {
+        "/alerts/active" if uri.query() == Some("point=0.0000,0.0000&status=actual") => {
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"detail":"Parameter \"point\" is invalid: out of bounds"})),
