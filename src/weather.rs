@@ -305,7 +305,16 @@ impl Weather {
         let mut found = None;
         for (km, id) in nearest_stations(stations, location.latitude, location.longitude) {
             let path = UpstreamPath::observation(id);
-            let Ok(fetched) = tokio::time::timeout_at(deadline, self.nws.fetch(&path)).await else {
+            // Once an observation is in hand, a farther station's failure leaves the
+            // report complete, so it must not make the report uncacheable.
+            let fetch = async {
+                if found.is_some() {
+                    self.nws.fetch_untracked_failure(&path).await
+                } else {
+                    self.nws.fetch(&path).await
+                }
+            };
+            let Ok(fetched) = tokio::time::timeout_at(deadline, fetch).await else {
                 break;
             };
             let Ok(latest) = fetched else {

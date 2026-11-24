@@ -302,8 +302,25 @@ impl Client {
                 }
             })
     }
-    /// A document, from the two-minute cache or NWS, decoded leniently as `T`.
+    /// A document, from the two-minute cache or NWS, decoded leniently as `T`. A failure
+    /// makes the current response uncacheable.
     pub(super) async fn fetch<T: Document>(&self, path: &UpstreamPath) -> Result<T, Error> {
+        self.fetch_with(path, true).await
+    }
+    /// Like [`Self::fetch`], but a failure leaves the response's cache lifetime alone. Use
+    /// it only for a source whose failure the response does not report, such as a farther
+    /// station tried after a usable observation was found.
+    pub(super) async fn fetch_untracked_failure<T: Document>(
+        &self,
+        path: &UpstreamPath,
+    ) -> Result<T, Error> {
+        self.fetch_with(path, false).await
+    }
+    async fn fetch_with<T: Document>(
+        &self,
+        path: &UpstreamPath,
+        failure_expires: bool,
+    ) -> Result<T, Error> {
         let url = self.public_url(path);
         let cache_key = Self::cache_key::<T>(&url);
         let loaded = Arc::new(AtomicBool::new(false));
@@ -319,7 +336,9 @@ impl Client {
             .await
             .map_err(|e| {
                 // A partial response must not pin an upstream outage in a cache.
-                source_expiry(Instant::now());
+                if failure_expires {
+                    source_expiry(Instant::now());
+                }
                 (*e).clone()
             });
         self.metrics

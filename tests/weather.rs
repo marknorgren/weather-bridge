@@ -549,6 +549,17 @@ async fn complete_reports_are_briefly_cacheable() {
     }
 }
 #[tokio::test]
+async fn failed_farther_station_keeps_a_complete_report_cacheable() {
+    // NEAR is stale, so the search tries FAR, which answers 404. The report still has
+    // NEAR's observation and no warnings, so FAR's failure must not make it uncacheable.
+    let h = fixture(Faults::default()).await;
+    let path = format!("/v1/weather?{SEATTLE}");
+    assert_fresh_for_at_most_two_minutes(http_get(&h.weather, &path).await, &path);
+    let report = wire(h.weather.report(seattle()).await);
+    assert_eq!(report["current"]["station"], "NEAR");
+    assert_eq!(report["warnings"], serde_json::json!([]));
+}
+#[tokio::test]
 async fn degraded_reports_and_upstream_failures_are_never_stored() {
     let h = fixture(Faults {
         alerts_fail: true,
