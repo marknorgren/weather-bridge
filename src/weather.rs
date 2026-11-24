@@ -319,10 +319,11 @@ impl Weather {
             let fresh = rank == 2;
             // A better observation replaces the kept one. Equal rank keeps the nearer
             // station, except that a later observation without a temperature still
-            // replaces an earlier one without a temperature.
+            // replaces an earlier one without a temperature. It never replaces one with
+            // a temperature.
             if found
                 .as_ref()
-                .is_none_or(|(best, _)| rank > *best || rank == 0)
+                .is_none_or(|(best, _)| rank > *best || (rank == 0 && *best == 0))
             {
                 found = Some((rank, current));
             }

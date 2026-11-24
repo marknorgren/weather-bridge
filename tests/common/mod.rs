@@ -123,6 +123,8 @@ pub struct Faults {
     pub mid_fresh_observation: bool,
     /// With `three_stations`, MID answers a stale observation at 10 degrees C.
     pub mid_stale_observation: bool,
+    /// With `three_stations`, MID answers a stale observation whose temperature is null.
+    pub mid_null_temperature_observation: bool,
     /// The NEAR observation is timestamped this many seconds in the future.
     pub near_observation_future_seconds: Option<i64>,
     /// Every /points grid lookup succeeds, and its links carry the point as a query, so
@@ -282,6 +284,9 @@ fn document(
                 "2020-01-01T13:00:00Z".to_owned()
             };
             json!({"properties":{"timestamp":timestamp,"temperature":{"value":10,"unitCode":"wmoUnit:degC"},"textDescription":"Rain"}})
+        }
+        "/stations/MID/observations/latest" if faults.mid_null_temperature_observation => {
+            json!({"properties":{"timestamp":"2020-01-01T13:00:00Z","temperature":{"value":null,"unitCode":"wmoUnit:degC"},"textDescription":"Cloudy"}})
         }
         _ => return (StatusCode::NOT_FOUND, Json(json!({"error":"not found"}))),
     };

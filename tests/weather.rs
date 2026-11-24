@@ -73,6 +73,20 @@ async fn all_stale_stations_keep_the_first_usable_observation() {
     assert!(observations <= 3, "{observations}");
 }
 #[tokio::test]
+async fn stale_reading_with_temperature_beats_later_reading_without_one() {
+    // NEAR is stale with a temperature, MID has no temperature and FAR answers 404.
+    let h = fixture(Faults {
+        three_stations: true,
+        mid_null_temperature_observation: true,
+        ..Default::default()
+    })
+    .await;
+    let report = wire(h.weather.report(seattle()).await);
+    assert_eq!(report["current"]["station"], "NEAR");
+    assert_eq!(report["current"]["stale"], true);
+    assert_eq!(report["current"]["temperature"]["value"], 68.0);
+}
+#[tokio::test]
 async fn future_dated_observation_is_not_fresh() {
     let h = fixture(Faults {
         near_observation_future_seconds: Some(3 * 3600),
