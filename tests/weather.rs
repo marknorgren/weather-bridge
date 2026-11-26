@@ -486,7 +486,10 @@ async fn alerts_use_the_precise_point_while_grid_lookup_is_rounded() {
         .filter(|r| r.starts_with("/alerts/"))
         .collect();
     // Alerts retain four decimals instead of sharing the two-decimal grid point.
-    assert_eq!(alerts, ["/alerts/active?point=47.6131,-122.3274&status=actual"]);
+    assert_eq!(
+        alerts,
+        ["/alerts/active?point=47.6131,-122.3274&status=actual"]
+    );
 }
 #[tokio::test]
 async fn uncached_report_is_not_serialized_by_the_limiter() {
