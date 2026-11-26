@@ -59,7 +59,7 @@ jobs:
       - name: Install Zig
         run: |
           python3 -m venv "$RUNNER_TEMP/weather-bridge-zig"
-          "$RUNNER_TEMP/weather-bridge-zig/bin/pip" install ziglang==0.15.2
+          "$RUNNER_TEMP/weather-bridge-zig/bin/pip" install --require-hashes --only-binary=:all: -r scripts/release-zig-requirements.txt
           "$RUNNER_TEMP/weather-bridge-zig/bin/python" -c 'import pathlib, sys, ziglang; pathlib.Path(sys.argv[1]).symlink_to(pathlib.Path(ziglang.__file__).parent / "zig")' "$RUNNER_TEMP/weather-bridge-zig/bin/zig"
           "$RUNNER_TEMP/weather-bridge-zig/bin/zig" version
           echo "$RUNNER_TEMP/weather-bridge-zig/bin" >> "$GITHUB_PATH"

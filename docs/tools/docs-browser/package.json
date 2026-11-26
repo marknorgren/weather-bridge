@@ -1,0 +1,8 @@
+{
+    "name": "weather-bridge-docs-browser",
+    "private": true,
+    "description": "Locked Playwright install for the Pages workflow; installed outside the checkout.",
+    "dependencies": {
+        "@playwright/test": "1.62.1"
+    }
+}
