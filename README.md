@@ -20,7 +20,14 @@ cargo run --locked -- serve
 
 Open http://127.0.0.1:8790. Search for a city, pick a match, and switch between °F/mph and °C/km/h. The page shows station observations, the NWS plain-language outlook, hourly forecasts and active alerts. It loads nothing from other sites.
 
-For an offline preview and source-edit workflow, see [Local development](docs/development.md). Synthetic fixtures include healthy, stale, and failed-alert states.
+To inspect synthetic failure states offline without calling NWS:
+
+```sh
+just demo stale
+just demo alerts-unavailable
+```
+
+Without `just`, run `cargo run --locked --example dev-fixture -- alerts-unavailable` (or `healthy` / `stale`). See [Local development](docs/development.md) and the [fixture guide](docs/development-fixtures.md) for the source watcher and REST/MCP examples.
 
 ## Use the interfaces
 
@@ -34,7 +41,19 @@ curl 'http://127.0.0.1:8790/v1/weather?city=Seattle%2C%20WA'
 The CLI also provides `hourly` and `alerts`. Pass a city name, `--city-id`, or both `--lat` and `--lon`.
 REST accepts `city`, `cityId`, or both `lat` and `lon`. Ambiguous names return choices; the service never guesses.
 
-Run `cargo build --locked`, then configure an MCP client to launch `target/debug/weather-bridge mcp` for stdio.
+Run `cargo build --locked`, then configure an MCP client for stdio:
+
+```json
+{
+  "mcpServers": {
+    "weather-bridge": {
+      "command": "/absolute/path/to/weather-bridge/target/debug/weather-bridge",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 The HTTP server exposes Streamable HTTP at `/mcp` and a tool explorer at `/developer#mcp`.
 Logs go to stderr; MCP stdio stdout carries protocol messages only.
 
@@ -55,6 +74,7 @@ The generated [OpenAPI contract](openapi.json) is also served at `/openapi.json`
 - [Local development](docs/development.md): prerequisites, setup, synthetic fixtures, and the source watcher.
 - [Contributing](docs/contributing.md): changes through the shared service, generation, and verification, including `just check-browser` for offline weather/MCP browser fixtures.
 - [Architecture](docs/architecture/README.md): code layout and the canonical LikeC4 model.
+- [Architecture Decision Records](adrs/adr-0009-guard-recovery.md): hosting, cost guard, contract generation, and guard recovery decisions in `adrs/`.
 - [Operations](docs/operations.md): liveness, build identity, logs, request IDs, and process metrics.
 - [Adapting the project](docs/adapting.md): identity, provider, and deployment changes for a fork.
 - [Static docs site](docs/site/README.md): preview and publish the REST reference and MCP guide.
