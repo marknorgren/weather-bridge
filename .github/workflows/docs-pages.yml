@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/site/**'
       - 'docs/architecture/**'
+      - 'docs/tools/**'
       - 'scripts/build-docs.py'
       - 'scripts/test-docs.cjs'
       - 'openapi.json'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'docs/site/**'
       - 'docs/architecture/**'
+      - 'docs/tools/**'
       - 'scripts/build-docs.py'
       - 'scripts/test-docs.cjs'
       - 'openapi.json'
@@ -41,13 +43,17 @@ jobs:
       - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
         with:
           tool: just@1.58.0
-      # LikeC4 is pinned to an exact version and installed outside the checkout, without
-      # install scripts. The single-file build inlines every asset and uses hash routing, so
-      # the page works under any Pages subpath.
+      # LikeC4 and Playwright install from the lockfiles in docs/tools, outside the checkout
+      # and without install scripts. The single-file build inlines every asset and uses hash
+      # routing, so the page works under any Pages subpath.
       - name: Install documentation tools
         run: |
-          npm install --prefix "$RUNNER_TEMP/likec4" --no-save --ignore-scripts --no-audit --no-fund likec4@1.59.4
-          npm install --prefix "$RUNNER_TEMP/docs-browser" --no-save --ignore-scripts --no-audit --no-fund @playwright/test@1.62.1
+          for tool in likec4 docs-browser; do
+            mkdir -p "$RUNNER_TEMP/$tool"
+            cp "docs/tools/$tool/package.json" "docs/tools/$tool/package-lock.json" "$RUNNER_TEMP/$tool/"
+            # npm ci --prefix resolves lock paths against the working directory.
+            (cd "$RUNNER_TEMP/$tool" && npm ci --ignore-scripts --no-audit --no-fund)
+          done
       - name: Install documentation browsers
         run: node "$RUNNER_TEMP/docs-browser/node_modules/@playwright/test/cli.js" install --with-deps chromium webkit
       # Forks set the WEATHER_BRIDGE_API_URL repository variable to their deployment's

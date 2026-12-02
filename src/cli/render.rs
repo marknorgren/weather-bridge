@@ -1,5 +1,5 @@
 //! Plain-text rendering for CLI output. Forecast and alert wording is source content and is
-//! printed verbatim.
+//! printed verbatim, except for terminal controls (see [`terminal_safe`]).
 use chrono::DateTime;
 use weather_bridge::{
     Error, ErrorCode,
@@ -10,6 +10,20 @@ use weather_bridge::{
 };
 
 const SOURCES: &str = "Sources: National Weather Service · GeoNames";
+
+/// `text` with every control character except line feed and tab replaced by U+FFFD, so
+/// source text cannot move the cursor, retitle the terminal or start an escape sequence.
+pub fn terminal_safe(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() && c != '\n' && c != '\t' {
+                '\u{fffd}'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
 
 pub fn city_label(city: &City) -> String {
     format!("{}, {}", city.name, city.state)

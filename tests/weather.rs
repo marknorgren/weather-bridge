@@ -73,6 +73,20 @@ async fn all_stale_stations_keep_the_first_usable_observation() {
     assert!(observations <= 3, "{observations}");
 }
 #[tokio::test]
+async fn stale_reading_with_temperature_beats_later_reading_without_one() {
+    // NEAR is stale with a temperature, MID has no temperature and FAR answers 404.
+    let h = fixture(Faults {
+        three_stations: true,
+        mid_null_temperature_observation: true,
+        ..Default::default()
+    })
+    .await;
+    let report = wire(h.weather.report(seattle()).await);
+    assert_eq!(report["current"]["station"], "NEAR");
+    assert_eq!(report["current"]["stale"], true);
+    assert_eq!(report["current"]["temperature"]["value"], 68.0);
+}
+#[tokio::test]
 async fn future_dated_observation_is_not_fresh() {
     let h = fixture(Faults {
         near_observation_future_seconds: Some(3 * 3600),
@@ -325,7 +339,7 @@ async fn alerts_need_only_the_alerts_request() {
     h.weather.alerts(seattle()).await.unwrap();
     assert_eq!(
         *h.requests.lock().unwrap(),
-        ["/alerts/active?point=47.6062,-122.3321"]
+        ["/alerts/active?point=47.6062,-122.3321&status=actual"]
     );
 }
 #[tokio::test]
@@ -443,7 +457,7 @@ async fn nearby_coordinates_share_one_rounded_upstream_point() {
     assert_eq!(h.hits.load(Ordering::SeqCst), hits + 1);
     assert_eq!(
         h.requests.lock().unwrap().last().unwrap(),
-        "/alerts/active?point=47.6131,-122.3274"
+        "/alerts/active?point=47.6131,-122.3274&status=actual"
     );
     assert_eq!(first["location"]["latitude"], 47.6062);
     assert_eq!(first["location"]["precision"], "coordinates");
@@ -472,7 +486,10 @@ async fn alerts_use_the_precise_point_while_grid_lookup_is_rounded() {
         .filter(|r| r.starts_with("/alerts/"))
         .collect();
     // Alerts retain four decimals instead of sharing the two-decimal grid point.
-    assert_eq!(alerts, ["/alerts/active?point=47.6131,-122.3274"]);
+    assert_eq!(
+        alerts,
+        ["/alerts/active?point=47.6131,-122.3274&status=actual"]
+    );
 }
 #[tokio::test]
 async fn uncached_report_is_not_serialized_by_the_limiter() {
@@ -533,6 +550,17 @@ async fn complete_reports_are_briefly_cacheable() {
         let path = format!("{route}?{SEATTLE}");
         assert_fresh_for_at_most_two_minutes(http_get(&h.weather, &path).await, &path);
     }
+}
+#[tokio::test]
+async fn failed_farther_station_keeps_a_complete_report_cacheable() {
+    // NEAR is stale, so the search tries FAR, which answers 404. The report still has
+    // NEAR's observation and no warnings, so FAR's failure must not make it uncacheable.
+    let h = fixture(Faults::default()).await;
+    let path = format!("/v1/weather?{SEATTLE}");
+    assert_fresh_for_at_most_two_minutes(http_get(&h.weather, &path).await, &path);
+    let report = wire(h.weather.report(seattle()).await);
+    assert_eq!(report["current"]["station"], "NEAR");
+    assert_eq!(report["warnings"], serde_json::json!([]));
 }
 #[tokio::test]
 async fn degraded_reports_and_upstream_failures_are_never_stored() {

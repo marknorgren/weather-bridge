@@ -109,6 +109,13 @@ fn print_result(
         }
         Err(Failure::Other(error)) => (format!("error: {error:#}\n"), 1, false),
     };
+    // Source text is printed for a terminal: keep line breaks and tabs, but never pass
+    // escape sequences or other controls through. JSON output is already escaped.
+    let output = if json {
+        output
+    } else {
+        render::terminal_safe(&output)
+    };
     let write = if to_stdout {
         stdout
             .write_all(output.as_bytes())
@@ -187,6 +194,21 @@ mod tests {
         );
         assert_eq!(status, ExitCode::from(3));
         assert!(stderr.is_empty());
+    }
+
+    #[test]
+    fn plain_text_output_drops_terminal_controls_from_source_text() {
+        let mut stdout = Vec::new();
+        let rendered = Ok(Rendered {
+            envelope: serde_json::json!({}),
+            text: "Alert\u{1b}]0;title\u{7}\r\n\tline\u{1b}[2J\u{9b}31m\n".into(),
+            complete: true,
+        });
+        print_result(rendered, false, &mut stdout, &mut Vec::new());
+        assert_eq!(
+            String::from_utf8(stdout).unwrap(),
+            "Alert\u{fffd}]0;title\u{fffd}\u{fffd}\n\tline\u{fffd}[2J\u{fffd}31m\n"
+        );
     }
 
     #[test]
