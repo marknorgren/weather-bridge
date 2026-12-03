@@ -10,7 +10,7 @@ Try it: [weather page](https://bridge.wx.mrkd.co/), [developer page](https://bri
 
 ## Run it
 
-Requires Git and Rust 1.88 or later; `rust-toolchain.toml` pins the version CI uses.
+Requires Git and Rust 1.90 or later; `rust-toolchain.toml` pins the version CI uses.
 
 ```sh
 git clone https://github.com/marknorgren/weather-bridge.git
