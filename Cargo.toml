@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.90"
 license = "MIT"
 description = "Friendly US weather by city, coordinates, API, CLI, and MCP"
+repository = "https://github.com/marknorgren/weather-bridge"
+homepage = "https://bridge.wx.mrkd.co/"
+readme = "README.md"
+keywords = ["weather", "nws", "mcp", "cli", "axum"]
+categories = ["web-programming::http-server", "command-line-utilities"]
 publish = false
 
 [dependencies]
