@@ -1,0 +1,8 @@
+{
+    "name": "weather-bridge-docs-likec4",
+    "private": true,
+    "description": "Locked LikeC4 install for the Pages workflow; installed outside the checkout.",
+    "dependencies": {
+        "likec4": "1.59.4"
+    }
+}

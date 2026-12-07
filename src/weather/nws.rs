@@ -117,11 +117,12 @@ impl UpstreamPath {
             path: format!("/points/{}", point.query()),
         }
     }
-    /// Active alerts for a point, at the four-decimal precision alerts use.
+    /// Active alerts for a point, at the four-decimal precision alerts use. Only actual
+    /// alerts: without the filter NWS also returns test, exercise and system messages.
     pub(super) fn alerts(latitude: f64, longitude: f64) -> Self {
         Self {
             kind: UpstreamKind::Alerts,
-            path: format!("/alerts/active?point={latitude:.4},{longitude:.4}"),
+            path: format!("/alerts/active?point={latitude:.4},{longitude:.4}&status=actual"),
         }
     }
     /// The latest observation from one station.
@@ -302,8 +303,25 @@ impl Client {
                 }
             })
     }
-    /// A document, from the two-minute cache or NWS, decoded leniently as `T`.
+    /// A document, from the two-minute cache or NWS, decoded leniently as `T`. A failure
+    /// makes the current response uncacheable.
     pub(super) async fn fetch<T: Document>(&self, path: &UpstreamPath) -> Result<T, Error> {
+        self.fetch_with(path, true).await
+    }
+    /// Like [`Self::fetch`], but a failure leaves the response's cache lifetime alone. Use
+    /// it only for a source whose failure the response does not report, such as a farther
+    /// station tried after a usable observation was found.
+    pub(super) async fn fetch_untracked_failure<T: Document>(
+        &self,
+        path: &UpstreamPath,
+    ) -> Result<T, Error> {
+        self.fetch_with(path, false).await
+    }
+    async fn fetch_with<T: Document>(
+        &self,
+        path: &UpstreamPath,
+        failure_expires: bool,
+    ) -> Result<T, Error> {
         let url = self.public_url(path);
         let cache_key = Self::cache_key::<T>(&url);
         let loaded = Arc::new(AtomicBool::new(false));
@@ -319,7 +337,9 @@ impl Client {
             .await
             .map_err(|e| {
                 // A partial response must not pin an upstream outage in a cache.
-                source_expiry(Instant::now());
+                if failure_expires {
+                    source_expiry(Instant::now());
+                }
                 (*e).clone()
             });
         self.metrics
@@ -538,8 +558,19 @@ impl Failure {
     }
 }
 /// The upstream path without its query: alert queries carry the caller's coordinates.
-fn log_path(path: &str) -> &str {
-    path.split_once('?').map_or(path, |(path, _)| path)
+fn log_path(path: &str) -> String {
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    // Paths come from upstream links: escape controls so they cannot start a new log
+    // line or a terminal escape sequence in the human-readable log format.
+    let mut escaped = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c.is_control() {
+            escaped.extend(c.escape_default());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
 }
 /// A field the caller cannot do without, such as forecast periods. A missing one is
 /// logged and becomes the generic upstream error.

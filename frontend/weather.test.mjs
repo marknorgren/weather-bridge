@@ -307,6 +307,29 @@ test('CDN Age and short remaining TTL expire badges before the polling floor', a
     await b.advance(9000);
     assert.equal(b.pending.length, 2);
 });
+test('a client clock ahead of the server does not expire a new report', async () => {
+    const b = page();
+    b.nodes.get('search').trigger('submit');
+    // The client clock reads 03:00; the server assembled and sent the report at 02:57.
+    b.pending[0].resolve(
+        new Response(
+            JSON.stringify({ data: { ...report('checked'), assembledAt: '2026-10-02T02:57:00Z' } }),
+            {
+                headers: {
+                    'content-type': 'application/json',
+                    'cache-control': 'public, max-age=120',
+                    date: 'Fri, 02 Oct 2026 02:57:00 GMT',
+                },
+            },
+        ),
+    );
+    await tick();
+    assert.equal(b.nodes.get('alertBadge').textContent, 'No active alerts');
+    await b.advance(10000);
+    assert.equal(b.pending.length, 1);
+    await b.advance(110000);
+    assert.equal(b.pending.length, 2);
+});
 test('timeout releases refresh request and schedules a retry', async () => {
     const b = await startFresh();
     await b.advance(120000);
@@ -333,6 +356,19 @@ test('observation staleness advances as the displayed report ages', async () => 
     assert.doesNotMatch(b.nodes.get('observed').textContent, /Older observation/);
     await b.advance(120000);
     assert.match(b.nodes.get('observed').textContent, /Older observation/);
+});
+
+test('an invalid report time zone falls back to UTC and polling continues', async () => {
+    const b = await startFresh();
+    await b.advance(120000);
+    const data = { ...report('checked'), assembledAt: '2026-10-02T03:02:00Z' };
+    data.location = { ...data.location, timeZone: 'Not/A_Zone' };
+    b.pending[1].resolve(json({ data }));
+    await tick();
+    assert.match(b.nodes.get('locationNote').textContent, /UTC$/);
+    assert.match(b.nodes.get('freshness').textContent, /^Report assembled 3:02:00/);
+    await b.advance(120000);
+    assert.equal(b.pending.length, 3);
 });
 
 test('a degraded refresh displays unavailable alerts rather than an all-clear', async () => {

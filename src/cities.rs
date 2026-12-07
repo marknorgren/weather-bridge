@@ -92,14 +92,30 @@ pub struct Cities {
 /// spaces, and maps whole-word `st`/`saint`, `ste`/`sainte`, `ft`/`fort` and
 /// `mt`/`mount` abbreviations to one form. No fuzzy matching.
 pub fn normalize(s: &str) -> String {
-    s.nfkd()
+    normalize_words(s, true)
+}
+/// [`normalize`] without expanding the last word. A prefix query's last word may be
+/// the start of a longer name: "St" also starts "Stockton".
+fn normalize_prefix(s: &str) -> String {
+    normalize_words(s, false)
+}
+fn normalize_words(s: &str, expand_last: bool) -> String {
+    let words: Vec<String> = s
+        .nfkd()
         .filter(|c| !is_combining_mark(*c))
         .filter(|c| !matches!(c, '.' | '\'' | '\u{2019}' | '\u{2018}' | '`'))
         .map(|c| if c == '-' { ' ' } else { c })
         .collect::<String>()
         .to_lowercase()
         .split_whitespace()
-        .map(|word| match word {
+        .map(str::to_owned)
+        .collect();
+    let last = words.len().saturating_sub(1);
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, word)| match word.as_str() {
+            _ if i == last && !expand_last => word.as_str(),
             "st" => "saint",
             "ste" => "sainte",
             "ft" => "fort",
@@ -165,6 +181,7 @@ impl Cities {
             return Err(Error::invalid("Use City, State or City, State, US."));
         }
         let name = &pieces[0];
+        let literal = normalize_prefix(query.split(',').next().unwrap_or_default());
         let mut matches: Vec<(u8, &City)> = self
             .cities
             .iter()
@@ -185,7 +202,9 @@ impl Cities {
                 }
                 let rank = if k.ascii_name == *name || k.name == *name {
                     0
-                } else if k.ascii_name.starts_with(name.as_str()) {
+                } else if k.ascii_name.starts_with(name.as_str())
+                    || k.ascii_name.starts_with(literal.as_str())
+                {
                     1
                 } else {
                     return None;
@@ -360,6 +379,24 @@ mod tests {
         assert_eq!(normalize("Ft. Worth"), "fort worth");
         // Only whole words are expanded.
         assert_eq!(normalize("Stanton"), "stanton");
+    }
+    #[test]
+    fn abbreviation_prefixes_also_suggest_literal_names() {
+        let c = Cities::load().unwrap();
+        let names =
+            |q: &str| -> Vec<String> { c.search(q).unwrap().into_iter().map(|c| c.name).collect() };
+        // "St" is both an abbreviation of Saint and the start of Stockton.
+        let st = names("St");
+        assert!(st.iter().any(|n| n == "Stockton"), "{st:?}");
+        assert!(
+            st.iter()
+                .any(|n| n.starts_with("St.") || n.starts_with("Saint")),
+            "{st:?}"
+        );
+        let mt = names("Mt");
+        assert!(mt.iter().any(|n| n.starts_with("Mount")), "{mt:?}");
+        // A complete abbreviation followed by more words still matches the expanded form.
+        assert!(names("St Lo").iter().any(|n| n == "St. Louis"));
     }
     #[test]
     fn not_found_suggestions_stay_limited() {

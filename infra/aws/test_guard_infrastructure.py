@@ -71,6 +71,21 @@ class GuardInfrastructureTests(unittest.TestCase):
             self.assertIn({'Ref': 'GuardTopic'}, props['AlarmActions'])
             self.assertIn({'Ref': 'OwnerTopic'}, props['AlarmActions'])
 
+    def test_missed_guard_runs_email_the_owner_without_stopping_the_app(self):
+        props = RESOURCES['GuardMissedAlarm']['Properties']
+        self.assertEqual(props['AlarmName'], 'weather-bridge-guard-missed')
+        self.assertEqual((props['Namespace'], props['MetricName']), ('AWS/Lambda', 'Invocations'))
+        self.assertEqual(props['Dimensions'], [{'Name': 'FunctionName', 'Value': 'weather-bridge-usage-guard'}])
+        self.assertEqual(props['ComparisonOperator'], 'LessThanThreshold')
+        self.assertEqual(props['TreatMissingData'], 'breaching')
+        # Longer than the five-minute schedule so one late run does not alert.
+        self.assertGreater(props['Period'] * props['EvaluationPeriods'], 300)
+        self.assertEqual(props['AlarmActions'], [{'Ref': 'OwnerTopic'}])
+        # Notify only: the guard's stop/resume checks never read this alarm.
+        self.assertNotIn('guard-missed', Path(__file__).with_name('guard.py').read_text())
+        sources = RESOURCES['OwnerTopicPolicy']['Properties']['PolicyDocument']['Statement'][0]['Condition']['ArnEquals']['aws:SourceArn']
+        self.assertTrue(any(s['Fn::Sub'].endswith(':alarm:weather-bridge-guard-missed') for s in sources))
+
     def test_cloudformation_resource_dependencies_have_no_cycles(self):
         graph = {name: set(references(resource)) & RESOURCES.keys() for name, resource in RESOURCES.items()}
         for name, resource in RESOURCES.items():

@@ -134,4 +134,22 @@ async fn upstream_failure_causes_are_logged_but_not_returned() {
         !text.contains("units="),
         "raw query leaked into logs:\n{text}"
     );
+
+    // An upstream link cannot forge a log line or emit a terminal escape.
+    let h = fixture(Faults {
+        hourly_link_with_controls: true,
+        ..Default::default()
+    })
+    .await;
+    wire(h.weather.report(seattle()).await);
+    let text = logs.text();
+    assert!(text.contains("path=/hourly"), "{text}");
+    assert!(
+        !text.lines().any(|line| line.starts_with("2026-01-01")),
+        "forged log line:\n{text}"
+    );
+    assert!(
+        !text.contains('\u{1b}'),
+        "terminal escape in logs:\n{text:?}"
+    );
 }

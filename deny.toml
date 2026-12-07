@@ -8,7 +8,12 @@ all-features = true
 [advisories]
 # Unmaintained/unsound/vulnerable RustSec advisories fail the check.
 # Add an ignore only with a reason explaining why it does not apply.
-ignore = []
+ignore = [
+    # 2026-12-04: chrono 0.4 is marked unmaintained. No fixed version exists, and
+    # rmcp and schemars also depend on chrono, so it cannot be removed here.
+    # Review when rmcp or schemars drop chrono or a maintained release appears.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no fixed version; rmcp and schemars also depend on it" },
+]
 
 [licenses]
 # Allowlist derived from `cargo metadata` for the locked dependency tree.

@@ -123,6 +123,11 @@ pub struct Faults {
     pub mid_fresh_observation: bool,
     /// With `three_stations`, MID answers a stale observation at 10 degrees C.
     pub mid_stale_observation: bool,
+    /// The grid lookup's hourly link holds a line break and a terminal escape. It answers
+    /// 404.
+    pub hourly_link_with_controls: bool,
+    /// With `three_stations`, MID answers a stale observation whose temperature is null.
+    pub mid_null_temperature_observation: bool,
     /// The NEAR observation is timestamped this many seconds in the future.
     pub near_observation_future_seconds: Option<i64>,
     /// Every /points grid lookup succeeds, and its links carry the point as a query, so
@@ -193,6 +198,12 @@ fn document(
                     "/points/47.61,-122.33/forecast/hourly",
                     "/points/47.61,-122.33/stations",
                 )
+            } else if faults.hourly_link_with_controls {
+                (
+                    "/forecast",
+                    "/hourly\r\n2026-01-01T00:00:00Z WARN forged\u{1b}[31m",
+                    "/stations",
+                )
             } else {
                 ("/forecast", "/hourly", "/stations")
             };
@@ -234,7 +245,7 @@ fn document(
         "/forecast" | "/hourly" => {
             json!({"properties":{"updateTime":"2026-09-30T12:00:00Z","periods":[{"name":"Today","startTime":"2026-09-30T13:00:00Z","endTime":"2026-09-30T14:00:00Z","isDaytime":true,"temperature":68,"temperatureUnit":"F","windSpeed":"5 to 10 mph","windDirection":"NW","shortForecast":"Sunny","detailedForecast":"Sunny today.","probabilityOfPrecipitation":{"value":null}}]}})
         }
-        "/alerts/active" if uri.query() == Some("point=0.0000,0.0000") => {
+        "/alerts/active" if uri.query() == Some("point=0.0000,0.0000&status=actual") => {
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"detail":"Parameter \"point\" is invalid: out of bounds"})),
@@ -282,6 +293,9 @@ fn document(
                 "2020-01-01T13:00:00Z".to_owned()
             };
             json!({"properties":{"timestamp":timestamp,"temperature":{"value":10,"unitCode":"wmoUnit:degC"},"textDescription":"Rain"}})
+        }
+        "/stations/MID/observations/latest" if faults.mid_null_temperature_observation => {
+            json!({"properties":{"timestamp":"2020-01-01T13:00:00Z","temperature":{"value":null,"unitCode":"wmoUnit:degC"},"textDescription":"Cloudy"}})
         }
         _ => return (StatusCode::NOT_FOUND, Json(json!({"error":"not found"}))),
     };

@@ -74,7 +74,7 @@ check-frontend:
 
 # Check compatibility with the minimum Rust version declared by the project.
 check-msrv:
-    cargo +1.88.0 check --locked --all-targets
+    cargo +1.90.0 check --locked --all-targets
 
 # Check advisories, licenses, banned crates, and crate sources with cargo-deny.
 audit:

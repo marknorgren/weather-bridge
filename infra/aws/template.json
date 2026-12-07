@@ -699,6 +699,33 @@
         "AlarmName": "weather-bridge-schedule-failure"
       }
     },
+    "GuardMissedAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "Weather Bridge usage guard has not run for 15 minutes (schedule disabled or events dropped); notifies the owner only",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": "weather-bridge-usage-guard"
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 3,
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold",
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Ref": "OwnerTopic"
+          }
+        ],
+        "AlarmName": "weather-bridge-guard-missed"
+      }
+    },
     "AppLogErrorsAlarm": {
       "Type": "AWS::CloudWatch::Alarm",
       "Properties": {
@@ -1072,6 +1099,9 @@
                     },
                     {
                       "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-schedule-failure"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-guard-missed"
                     }
                   ]
                 }

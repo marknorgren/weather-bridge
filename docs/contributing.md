@@ -91,7 +91,7 @@ just check-doc-links
 just check-docs
 ```
 
-`just check` runs the fast Markdown link check plus frontend, Rust, and Python checks. `just check-msrv` checks Rust 1.88 compatibility. `just audit` checks Rust advisories, licenses, bans, and sources. `just check-doc-links` needs only Python and discovers the maintained repository guides automatically. `just check-docs` validates and builds the canonical LikeC4 model and runs the static docs browser checks.
+`just check` runs the fast Markdown link check plus frontend, Rust, and Python checks. `just check-msrv` checks Rust 1.90 compatibility. `just audit` checks Rust advisories, licenses, bans, and sources. `just check-doc-links` needs only Python and discovers the maintained repository guides automatically. `just check-docs` validates and builds the canonical LikeC4 model and runs the static docs browser checks.
 
 Build with `cargo build --locked` before running the smoke test. `--spawn` starts the binary; it does not build it. To exercise an already-built binary, including a release candidate, pass it explicitly:
 
