@@ -145,7 +145,6 @@ def invoke(action, deployment=False):
                 raise
             time.sleep(30)
     payload = json.loads(path.read_text())
-    print(json.dumps(payload, indent=2), flush=True)
     if result.get('FunctionError'):
         raise RuntimeError('Usage guard failed; the demo remains stopped. See its CloudWatch logs.')
     return payload

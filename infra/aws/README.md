@@ -81,8 +81,11 @@ Bootstrap the deployment separately from the workflow:
    bypass when the repository plan supports it. The environment branch rule is
    the ref restriction; the IAM subject supplies the repository and environment
    restriction.
-4. Configure these non-secret `weather-demo` environment variables: `AWS_ROLE_ARN`,
-   `AWS_ACCOUNT_ID`, `AWS_REGION` (normally `us-east-1`), and `NWS_CONTACT`.
+4. Before enabling or upgrading the workflow, set `AWS_ROLE_ARN`,
+   `AWS_ACCOUNT_ID` and `NWS_CONTACT` as `weather-demo` environment secrets.
+   Remove the old variables after migration. Set `AWS_REGION` (normally
+   `us-east-1`) as an environment variable. Deployment output is suppressed
+   in public runs. Inspect stack events and guard logs privately on failure.
    Optional variables are `OWNER_NOTIFICATION_EMAIL` (private owner email; confirm its SNS subscription), `RESERVED_CONCURRENCY` (1-10), `CLOUDFRONT_PLAN`
    (`PAY_AS_YOU_GO` or `FREE`), and `CUSTOM_DOMAIN`.
 5. Run the workflow once with deployment disabled and inspect its checks and

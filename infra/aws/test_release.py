@@ -154,6 +154,17 @@ class ReleaseVerificationTests(unittest.TestCase):
         settings = (driver.parent / 'terraform/deployment.auto.tfvars').read_text()
         return actions, calls, sleep.call_args_list, settings
 
+    def test_guard_payload_is_private(self):
+        import io
+        from contextlib import redirect_stdout
+        output = io.StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            actions, *_ = self.run_deployment([{'stopped': False, 'requestLimit': 12345678,
+                                                 'detail': 'private-marker'}])
+        self.assertEqual(actions[-1], 'resume')
+        self.assertNotIn('private-marker', output.getvalue())
+        self.assertNotIn('12345678', output.getvalue())
+
     def test_deployment_records_stop_before_updates_and_waits_only_for_alarm_initialization(self):
         actions, calls, sleeps, _ = self.run_deployment([
             {'stopped': True, 'reason': 'control_alarm'}, {'stopped': False}], [])
