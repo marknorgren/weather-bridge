@@ -90,6 +90,7 @@ try:
     target_dir = artifact_path(ROOT / 'target', root=ROOT)
     state_dir = artifact_path(target_dir / 'aws-deployment', root=target_dir)
     state_dir.mkdir(parents=True, exist_ok=True)
+    outcome_path = artifact_path(state_dir / 'release-outcome.json', root=state_dir)
     copies = [(artifact_path(args.release / name, root=args.release),
                artifact_path(state_dir / name, root=state_dir))
               for name in ('app.zip', 'guard.zip', 'release-manifest.json')]
@@ -308,6 +309,7 @@ state = {'profile': args.profile, 'region': args.region, 'endpoint': endpoint,
          'stack': 'weather-bridge-demo', 'artifactStack': 'weather-bridge-artifacts',
          'demoFunction': 'weather-bridge-demo', 'guardFunction': 'weather-bridge-usage-guard'}
 (state_dir / 'state.json').write_text(json.dumps(state, indent=2) + '\n')
+resumed = None
 if args.resume_stopped or (resume_allowed and stopped.get('resumeAllowed') is True):
     for attempt in range(13):
         resumed = invoke('resume', deployment=not args.resume_stopped)
@@ -323,4 +325,8 @@ if args.resume_stopped or (resume_allowed and stopped.get('resumeAllowed') is Tr
 else:
     print('Release applied; demo remains stopped: ' + str(stopped.get('reason', 'unknown'))
           + '. Explicit operator resume or --resume-stopped is required.', flush=True)
+# Only publish the final disposition after successful completion, including preserved stops.
+outcome_path.write_text(json.dumps({
+    'endpoint': endpoint, 'resume': resumed, 'explicit': args.resume_stopped,
+}) + '\n')
 print('Weather Bridge endpoint: ' + endpoint, flush=True)
