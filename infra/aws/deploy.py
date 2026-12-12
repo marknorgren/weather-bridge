@@ -213,6 +213,79 @@ if args.prepare_domain and not parameters['custom_domain']:
     raise SystemExit('--prepare-domain requires --domain or an existing custom hostname')
 
 
+def check_alarm_permissions(stack):
+    """Check CloudFormation's alarm create/update and rollback rights before downtime."""
+    caller = aws('sts', 'get-caller-identity', json_output=True)['Arn']
+    identity = re.fullmatch(r'arn:([a-z0-9-]+):(iam|sts)::([0-9]{12}):(.+)', caller)
+    if not identity:
+        raise ValueError('unsupported caller identity')
+    partition, service, account, principal = identity.groups()
+    prefix = f'arn:{partition}:iam::{account}:'
+    if stack.get('RoleARN'):
+        source = stack['RoleARN']
+        if not source.startswith(prefix + 'role/'):
+            raise ValueError('unexpected execution role')
+    elif service == 'iam' and principal.startswith('user/'):
+        source = caller
+    else:
+        role = re.fullmatch(r'assumed-role/([\w+=,.@-]+)/[^/]+', principal)
+        if not role:
+            raise ValueError('unsupported deployment principal')
+        # STS omits IAM role paths. A role with a path must be resolved explicitly.
+        source = prefix + 'role/' + role[1]
+        configured = os.environ.get('DEPLOY_ROLE_ARN')
+        if configured:
+            if not configured.startswith(prefix + 'role/') or configured.rsplit('/', 1)[-1] != role[1]:
+                raise ValueError('configured role does not match caller')
+            source = configured
+
+    live = aws('cloudformation', 'list-stack-resources', '--stack-name', 'weather-bridge-demo',
+               json_output=True)['StackResourceSummaries']
+    deployed = {item['LogicalResourceId']: item['PhysicalResourceId'] for item in live
+                if item['ResourceType'] == 'AWS::CloudWatch::Alarm'
+                and item.get('ResourceStatus') != 'DELETE_COMPLETE'}
+    names = set(deployed.values())
+    resources = json.loads((ROOT / 'infra/aws/template.json').read_text())['Resources']
+    for logical, resource in resources.items():
+        if resource['Type'] == 'AWS::CloudWatch::Alarm':
+            names.add(resource['Properties'].get('AlarmName', deployed.get(logical)))
+    if not names or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,255}', name)
+                        for name in names):
+        raise ValueError('alarm names must resolve to concrete resource names')
+
+    actions = ('cloudwatch:PutMetricAlarm', 'cloudwatch:DeleteAlarms')
+    arns = [f'arn:{partition}:cloudwatch:{args.region}:{account}:alarm:{name}' for name in sorted(names)]
+    expected = {(action.lower(), arn) for action in actions for arn in arns}
+    result = aws('iam', 'simulate-principal-policy', '--policy-source-arn', source,
+                 '--action-names', *actions, '--resource-arns', *arns, '--output', 'json', json_output=True)
+    for row in result['EvaluationResults']:
+        action = row['EvalActionName'].lower()
+        if row.get('MissingContextValues'):
+            raise ValueError('missing IAM context')
+        for item in row.get('ResourceSpecificResults', [row]):
+            arn = item['EvalResourceName']
+            if (action, arn) not in expected:
+                raise ValueError('unexpected simulation result')
+            decision = item.get('EvalResourceDecision') if item is not row else row.get('EvalDecision')
+            if decision != 'allowed' or item.get('MissingContextValues'):
+                raise SystemExit(f'Alarm IAM preflight denied or inconclusive for {action} on {arn}. No stop issued.')
+            expected.remove((action, arn))
+        if row.get('EvalDecision') != 'allowed':
+            raise ValueError('IAM did not allow the action')
+    if expected:
+        raise ValueError('incomplete simulation results')
+    print(f'Alarm IAM preflight passed for {len(arns)} alarms.', flush=True)
+
+
+if 'weather-bridge-demo' in existing and not args.prepare_domain:
+    try:
+        check_alarm_permissions(existing['weather-bridge-demo'])
+    except (AwsCommandError, ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+        reason = error.code if isinstance(error, AwsCommandError) else type(error).__name__
+        raise SystemExit(f'Alarm IAM preflight failed ({reason}). Check stack discovery, role ARN, '
+                         'alarm names and iam:SimulatePrincipalPolicy. No stop issued.') from None
+
+
 def write_settings():
     # This local file is ignored. Public examples contain placeholders only.
     path = MODULE / 'deployment.auto.tfvars'
