@@ -27,6 +27,11 @@ check:
     just check-frontend
     just check-rust
     just check-python
+    node --test scripts/recovery.test.mjs
+
+# Inspect guard and service state without invoking the guard.
+recovery-status:
+    node scripts/recovery.mjs
 
 # Check maintained Markdown links with Python only.
 check-doc-links:
