@@ -237,7 +237,14 @@ jobs:
           "${deploy[@]}"
       - name: Check guard outcome
         id: outcome
-        run: python3 -m scripts.verify_production --publish
+        shell: bash
+        run: |
+          if outcome=$(python3 -m scripts.verify_production --publish); then
+            printf '%s\n' "$outcome" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$outcome" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
   verify-production:
     needs: [resolve, deploy]
@@ -255,4 +262,7 @@ jobs:
           ENDPOINT: ${{ needs.deploy.outputs.endpoint }}
           GUARD_STATE: ${{ needs.deploy.outputs.guard }}
           RELEASE_REVISION: ${{ needs.resolve.outputs.revision }}
-        run: python3 -m scripts.verify_production
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m scripts.verify_production | tee -a "$GITHUB_STEP_SUMMARY"

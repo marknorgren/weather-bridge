@@ -1,4 +1,7 @@
 """Offline checks for the production release gate."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 import os
 import unittest
 from unittest.mock import Mock, patch
@@ -58,6 +61,26 @@ class ProductionTests(unittest.TestCase):
         with self.assertRaisesRegex(gate.Failure, "upstream") as failure:
             self.verify()
         self.assertNotIn("private", str(failure.exception))
+
+    @patch("builtins.open", side_effect=AssertionError("runner file opened by Python"))
+    @patch.object(gate.Path, "read_text")
+    def test_publish_only_emits_validated_runner_outputs(self, read, _open):
+        outcome = {"endpoint": ENDPOINT + "/", "resume": None, "explicit": False}
+        read.return_value = json.dumps(outcome)
+        with redirect_stdout(StringIO()) as output:
+            gate.publish()
+        self.assertEqual(output.getvalue(), f"endpoint={ENDPOINT}\nguard=preserved\n")
+        outcome["endpoint"] = ENDPOINT + "\nguard=running"
+        read.return_value = json.dumps(outcome)
+        with redirect_stdout(StringIO()) as output, self.assertRaises(gate.Failure):
+            gate.publish()
+        self.assertEqual(output.getvalue(), "")
+
+    @patch("builtins.open", side_effect=AssertionError("runner file opened by Python"))
+    def test_summary_only_writes_stdout(self, _open):
+        with redirect_stdout(StringIO()) as output:
+            gate.summary("Verification failed")
+        self.assertEqual(output.getvalue(), "Verification failed\n")
 
     def test_guard_evidence(self):
         running = dict(stopped=False, mode="running", distributionEnabled=True)

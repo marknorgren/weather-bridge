@@ -40,8 +40,7 @@ def publish():
     outcome = json.loads(Path("target/aws-deployment/release-outcome.json").read_text())
     endpoint = origin(outcome["endpoint"])
     state = guard_state(outcome["resume"], outcome["explicit"])
-    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        print(f"endpoint={endpoint}\nguard={state}", file=output)
+    print(f"endpoint={endpoint}\nguard={state}")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -124,8 +123,6 @@ def run():
 
 def summary(message):
     print(message)
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-        print(message, file=output)
 
 
 if __name__ == "__main__":
