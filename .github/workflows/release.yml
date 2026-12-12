@@ -149,6 +149,9 @@ jobs:
       contents: read
       id-token: write
     environment: weather-demo
+    outputs:
+      endpoint: ${{ steps.outcome.outputs.endpoint }}
+      guard: ${{ steps.outcome.outputs.guard }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -232,3 +235,34 @@ jobs:
           fi
           if [ "$RESUME_STOPPED" = 'true' ]; then deploy+=(--resume-stopped); fi
           "${deploy[@]}"
+      - name: Check guard outcome
+        id: outcome
+        shell: bash
+        run: |
+          if outcome=$(python3 -m scripts.verify_production --publish); then
+            printf '%s\n' "$outcome" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$outcome" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  verify-production:
+    needs: [resolve, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Verify the selected revision and public service
+        env:
+          ENDPOINT: ${{ needs.deploy.outputs.endpoint }}
+          GUARD_STATE: ${{ needs.deploy.outputs.guard }}
+          RELEASE_REVISION: ${{ needs.resolve.outputs.revision }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m scripts.verify_production | tee -a "$GITHUB_STEP_SUMMARY"
