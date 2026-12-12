@@ -1,0 +1,51 @@
+name: Verify rollback artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_run_id:
+        description: Successful main release run ID to verify without deploying
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the original release artifact
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+        shell: bash
+        run: |
+          [[ "$RELEASE_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo 'Expected a numeric run ID' >&2; exit 2; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID" > "$RUNNER_TEMP/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          python3 scripts/release.py select-artifact \
+            --run "$RUNNER_TEMP/run.json" --artifacts "$RUNNER_TEMP/artifacts.json" \
+            --repository "$GITHUB_REPOSITORY" --run-id "$RELEASE_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Verify archive, manifest, application and guard without executing them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.select.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.select.outputs.artifact_digest }}
+          REVISION: ${{ steps.select.outputs.revision }}
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/release.zip"
+          python3 scripts/release.py extract-artifact \
+            --archive "$RUNNER_TEMP/release.zip" --digest "$ARTIFACT_DIGEST" \
+            --output "$RUNNER_TEMP/verified-release"
+          python3 scripts/release.py verify --release "$RUNNER_TEMP/verified-release" --revision "$REVISION"
+          printf 'Verified artifact %s at revision %s. No deployment attempted.\n' \
+            "$ARTIFACT_ID" "$REVISION" >> "$GITHUB_STEP_SUMMARY"
