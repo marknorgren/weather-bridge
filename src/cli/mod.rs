@@ -204,7 +204,8 @@ mod tests {
             text: "Alert\u{1b}]0;title\u{7}\r\n\tline\u{1b}[2J\u{9b}31m\n".into(),
             complete: true,
         });
-        print_result(rendered, false, &mut stdout, &mut Vec::new());
+        let status = print_result(rendered, false, &mut stdout, &mut Vec::new());
+        assert_eq!(status, ExitCode::SUCCESS);
         assert_eq!(
             String::from_utf8(stdout).unwrap(),
             "Alert\u{fffd}]0;title\u{fffd}\u{fffd}\n\tline\u{fffd}[2J\u{fffd}31m\n"
