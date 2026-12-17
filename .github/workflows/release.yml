@@ -206,6 +206,7 @@ jobs:
           # The guard has one execution slot, also used by its scheduled checks.
           AWS_RETRY_MODE: standard
           AWS_MAX_ATTEMPTS: '10'
+          DEPLOY_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
           RELEASE_DIRECTORY: ${{ runner.temp }}/weather-bridge-release
           RELEASE_REVISION: ${{ needs.resolve.outputs.revision }}
           DEPLOY_REGION: ${{ vars.AWS_REGION }}
