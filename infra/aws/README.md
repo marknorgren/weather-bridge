@@ -104,6 +104,17 @@ pins every third-party action to a full commit, checks the returned AWS account
 ID, and obtains credentials only after the GitHub artifact archive and release
 manifest have been verified.
 
+After deployment, the runner checks the guard's resume response and passes
+only the HTTPS origin and guard disposition to a separate read-only job.
+A preserved stop skips public requests and appears explicitly in the summary.
+A requested resume without evidence of a running guard and enabled CloudFront
+fails the job. The public job waits for HTTPS health and the selected artifact
+revision (including rollbacks), retrying up to 13 times at 30-second intervals.
+It then initializes MCP, checks the four tools and requests Seattle weather.
+A missing or stale observation, failed alert check or upstream error fails
+verification. Check the job summary before deciding whether to roll back.
+Verification never changes the guard or automatically retries a deployment.
+
 For rollback, manually dispatch the workflow on `main` with the numeric run ID
 of an earlier successful release workflow. The resolver accepts only an
 unexpired artifact from a successful `main` run of this workflow in this
