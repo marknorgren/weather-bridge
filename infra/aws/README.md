@@ -303,6 +303,48 @@ stop fails immediately, and missing budget spend returns `budget_unknown`.
 The runtime state object is not
 a Terraform artifact and must not be deleted during release cleanup.
 
+## Read-only incident triage
+
+Run `AWS_PROFILE=your-profile AWS_REGION=us-east-1 just recovery-status` with
+Node.js 22.18+ and AWS CLI v2. This command uses seven read calls and never
+invokes the guard, assumes a role, applies Terraform or changes traffic.
+It checks the stack, schedule, recent guard report, reserved concurrency,
+distribution and three named alarms. The missed-run alarm is advisory and
+does not change the guard's two control alarms. The report omits raw log
+messages and origin configuration.
+
+The caller needs CloudFormation DescribeStacks and DescribeStackResource,
+EventBridge DescribeRule, CloudWatch Logs FilterLogEvents, Lambda
+GetFunctionConcurrency, CloudFront GetDistribution and CloudWatch
+DescribeAlarms. Use existing read access. Missing permissions are not a reason
+to grant access to the deployment role.
+
+| Exit | Evidence | Operator action |
+| --- | --- | --- |
+| 0 | Running with consistent configuration and a recent report | Still verify the live revision, a weather lookup and MCP discovery. |
+| 1 | Incomplete AWS reads or invalid configuration | Check identity, region and the indicated operation. |
+| 2 | Paused, locked or conflicting evidence | Keep stops in place. Investigate missing logs, alarms and drift. |
+
+A snapshot cannot prove current spend or authorize a resume. For a monitoring
+pause, wait for the scheduled checks. For a locked budget, usage or manual
+stop, resolve the original cause. For a deployment stop, inspect stack events
+and the failed run before choosing a forward fix or a rollback.
+
+### Rehearse a rollback without AWS access
+
+1. Choose the original successful release run on `main`. Failed runs can still
+   contain artifacts. A rollback run may have no build artifact of its own.
+2. Run **Verify rollback artifact** on `main` with that run's numeric ID.
+   This read-only workflow uses the current release verifier. It checks
+   provenance, expiry, archive digest, ZIP members, manifest and embedded
+   revision. It never executes downloaded code or requests AWS credentials.
+3. Compare the verified revision with the intended target. Review changes to
+   the guard and stack separately. A rollback reuses application and guard
+   artifacts with the current deployment driver and infrastructure.
+4. Stop here unless a deployment is authorized. Verification neither restores
+   service nor guarantees the artifact will still be available at deploy time.
+   Follow the normal release procedure and check the public service afterward.
+
 ## Stop, inspect, and resume
 
 Replace `your-profile` in these commands. They act on the demo's guard only:
