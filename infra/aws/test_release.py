@@ -96,12 +96,13 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_deployment(self, resume_results, extra_args=(), previous_email='', stop_result=None, throttles=0,
-                       owner_configured='true', stop_results=None):
+                       owner_configured='true', stop_results=None, simulation=None):
         driver = self.directory / 'infra/aws/deploy.py'
         driver.parent.mkdir(parents=True, exist_ok=True)
         (driver.parent / 'terraform').mkdir(exist_ok=True)
         driver.write_bytes((ROOT / 'infra/aws/deploy.py').read_bytes())
-        calls = []
+        (driver.parent / 'template.json').write_bytes((ROOT / 'infra/aws/template.json').read_bytes())
+        self.deployment_calls = calls = []
         actions = []
         outputs = {'endpoint': 'https://example.cloudfront.net/',
                    'function_url': 'https://origin.lambda-url.us-east-1.on.aws/',
@@ -125,6 +126,38 @@ class ReleaseVerificationTests(unittest.TestCase):
                             {'OutputKey': 'OwnerNotificationConfigured', 'OutputValue': owner_configured},
                             {'OutputKey': 'DistributionId', 'OutputValue': 'EEXAMPLE'}],
                             'Parameters': [{'ParameterKey': 'OwnerNotificationEmail', 'ParameterValue': previous_email}]}]}
+                elif command[1:3] == ['sts', 'get-caller-identity']:
+                    value = {'Arn': 'arn:aws:sts::123456789012:assumed-role/deploy/release'}
+                elif command[1:3] == ['cloudformation', 'list-stack-resources']:
+                    value = {'StackResourceSummaries': [
+                        {'ResourceType': 'AWS::CloudWatch::Alarm', 'LogicalResourceId': logical,
+                         'PhysicalResourceId': physical}
+                        for logical, physical in [('AppLogErrorsAlarm', 'generated-app'),
+                                                  ('RetiredAlarm', 'retired-alarm')]]}
+                elif command[1:3] == ['iam', 'simulate-principal-policy']:
+                    start = command.index('--action-names') + 1
+                    end = command.index('--resource-arns')
+                    rows = [{'EvalActionName': action, 'EvalResourceName': arn, 'EvalDecision': 'allowed'}
+                            for action in command[start:end] for arn in command[end + 1:] if arn.startswith('arn:')]
+                    if simulation == 'unavailable':
+                        return subprocess.CompletedProcess(command, 255, stdout='', stderr='AccessDenied')
+                    if simulation == 'missing':
+                        rows.pop()
+                    elif simulation == 'context':
+                        rows[0]['MissingContextValues'] = ['aws:PrincipalTag/example']
+                    elif simulation:
+                        for row in rows:
+                            if (row['EvalResourceName'].endswith(':weather-bridge-guard-missed')
+                                    and row['EvalActionName'] == simulation):
+                                row['EvalDecision'] = 'implicitDeny'
+                    value = {'EvaluationResults': [
+                        {'EvalActionName': action, 'EvalDecision': 'allowed',
+                         'ResourceSpecificResults': [
+                             {'EvalResourceName': row['EvalResourceName'],
+                              'EvalResourceDecision': row['EvalDecision'],
+                              'MissingContextValues': row.get('MissingContextValues', [])}
+                             for row in rows if row['EvalActionName'] == action]}
+                        for action in command[start:end]]}
                 elif command[1:3] == ['lambda', 'invoke']:
                     if remaining_throttles:
                         remaining_throttles -= 1
@@ -153,6 +186,24 @@ class ReleaseVerificationTests(unittest.TestCase):
             runpy.run_path(str(driver), run_name='__main__')
         settings = (driver.parent / 'terraform/deployment.auto.tfvars').read_text()
         return actions, calls, sleep.call_args_list, settings
+
+    def test_alarm_permissions_checked_before_any_stop_or_terraform(self):
+        for problem in ('cloudwatch:PutMetricAlarm', 'cloudwatch:DeleteAlarms',
+                        'unavailable', 'missing', 'context'):
+            with self.subTest(problem=problem):
+                with self.assertRaisesRegex(SystemExit, 'Alarm IAM preflight'):
+                    self.run_deployment([{'stopped': False}], simulation=problem)
+                self.assertFalse(any(c[0] == 'terraform' or c[1:3] == ['lambda', 'invoke']
+                                     for c in self.deployment_calls))
+
+    def test_alarm_simulation_covers_new_generated_and_retired_names(self):
+        _, calls, _, _ = self.run_deployment([{'stopped': False}])
+        check = next(c for c in calls if c[1:3] == ['iam', 'simulate-principal-policy'])
+        self.assertIn('arn:aws:iam::123456789012:role/deploy', check)
+        for name in ('weather-bridge-guard-missed', 'generated-app', 'retired-alarm'):
+            self.assertIn('arn:aws:cloudwatch:us-east-1:123456789012:alarm:' + name, check)
+        self.assertFalse(any('*' in arg for arg in check))
+        self.assertLess(calls.index(check), next(i for i, c in enumerate(calls) if c[1] == 'lambda'))
 
     def test_deployment_records_stop_before_updates_and_waits_only_for_alarm_initialization(self):
         actions, calls, sleeps, _ = self.run_deployment([
