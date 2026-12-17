@@ -3,6 +3,6 @@
     "private": true,
     "description": "Locked LikeC4 install for the Pages workflow; installed outside the checkout.",
     "dependencies": {
-        "likec4": "1.59.4"
+        "likec4": "1.61.1"
     }
 }
