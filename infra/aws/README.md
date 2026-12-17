@@ -66,6 +66,19 @@ Bootstrap the deployment separately from the workflow:
    the CloudFormation, artifact-bucket, Lambda concurrency/invoke, CloudFront
    invalidation, ACM read, and Terraform discovery/import permissions needed by
    these two fixed stacks. There are no long-lived AWS keys in GitHub.
+   Before enabling updates, confirm the caller can run
+   `cloudformation:ListStackResources` for the demo stack and
+   `iam:SimulatePrincipalPolicy` for the effective execution principal.
+   For path-qualified assumed roles, supply the full IAM role ARN in
+   `DEPLOY_ROLE_ARN` (the workflow passes its configured role). No permissions
+   are granted automatically. The preflight checks both
+   `cloudwatch:PutMetricAlarm` and `cloudwatch:DeleteAlarms` against each
+   existing or proposed alarm ARN, including `weather-bridge-guard-missed`.
+   Use explicit names for new alarms. The existing generated application
+   alarm is resolved from the stack. Incomplete or denied simulations block
+   updates before Terraform or a guard stop. First creation and certificate
+   preparation have no existing service to pause and skip this check.
+   Simulation does not guarantee live authorization or cover other AWS actions.
 2. Limit the role trust policy to audience `sts.amazonaws.com` and the exact
    repository subject for `environment:weather-demo`. Inspect the repository's
    OIDC settings with `gh api repos/marknorgren/weather-bridge/actions/oidc/customization/sub`.
