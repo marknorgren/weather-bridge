@@ -113,7 +113,8 @@ and [regression tests](../.agents/skills/weather-bridge-security-tests/SKILL.md)
 Run `just check-security` for the release path, deployment argument, DNS, build
 directive, and frontend contract checks. The full `just check` gate includes
 these tests and source lints through its existing test discovery. CI runs that
-full gate on pushes and pull requests.
+full gate on pull requests and pushes to `main`. New commits cancel superseded
+checks for the same pull request.
 
 GitHub CodeQL runs the extended suite with remote and local sources. Inspect its
 results before merging; local unit tests do not prove that a scanning alert has
