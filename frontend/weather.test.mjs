@@ -13,13 +13,21 @@ class Element {
     value = '';
     children = [];
     listeners = new Map();
+    // Set by the page fixture, whose document tracks the focused element.
+    onfocus = () => {};
+    focus() {
+        this.onfocus(this);
+    }
     append(...children) {
         this.children.push(...children);
     }
     replaceChildren(...children) {
         this.children = children;
     }
-    setAttribute() {}
+    attributes = new Map();
+    setAttribute(name, value) {
+        this.attributes.set(name, value);
+    }
     addEventListener(type, fn) {
         this.listeners.set(type, fn);
     }
@@ -72,13 +80,21 @@ function page() {
             return now;
         }
     }
+    const attach = (node) => {
+        node.onfocus = (target) => {
+            document.activeElement = target;
+        };
+        return node;
+    };
     const document = {
+        activeElement: null,
         hidden: false,
         addEventListener: (name, fn) => listeners.set(name, fn),
         getElementById: (id) => nodes.get(id),
-        createElement: () => new Element(),
-        createElementNS: () => new Element(),
+        createElement: () => attach(new Element()),
+        createElementNS: (_, tag) => Object.assign(new Element(), { tag }),
     };
+    for (const node of nodes.values()) attach(node);
     mountWeatherPage({
         document,
         location: { origin: 'http://localhost' },
@@ -106,6 +122,7 @@ function page() {
             new Promise((resolve, reject) => pending.push({ request, resolve, reject })),
     });
     return {
+        document,
         nodes,
         pending,
         timer: () => timer?.(),
@@ -382,4 +399,260 @@ test('a degraded refresh displays unavailable alerts rather than an all-clear', 
     assert.equal(b.nodes.get('weather').hidden, false);
     await b.advance(120000);
     assert.equal(b.nodes.get('alertBadge').textContent, 'Alerts need refresh');
+});
+
+const flood = (over = {}) => ({
+    id: 'urn:alert:1',
+    event: 'Flood Warning',
+    headline: 'Flood Warning until 6 PM',
+    description: 'Old description',
+    instruction: 'Old instruction',
+    effectiveAt: '2026-10-02T01:00:00Z',
+    ...over,
+});
+const withAlerts = (alerts, over = {}) => ({ ...report('checked'), alerts, ...over });
+
+// Load `before`, open and focus its first alert, then let an automatic refresh show `after`.
+async function refreshOpenAlert(before, after) {
+    const b = page();
+    b.nodes.get('search').trigger('submit');
+    b.pending[0].resolve(json({ data: before }));
+    await tick();
+    const [old] = b.nodes.get('alerts').children;
+    old.open = true;
+    old.children[0].focus();
+    await b.advance(120000);
+    b.pending[1].resolve(json({ data: { ...after, assembledAt: '2026-10-02T03:02:00Z' } }));
+    await tick();
+    const shown = b.nodes.get('alerts').children;
+    return {
+        old,
+        shown,
+        open: shown.map((details) => Boolean(details.open)),
+        focused: shown.map((details) => details.children[0] === b.document.activeElement),
+    };
+}
+
+test('a refresh keeps the matching alert open and focused with its new text', async () => {
+    const other = flood({ id: 'urn:alert:2', headline: 'Second' });
+    const updated = flood({
+        headline: 'Flood Warning until 9 PM',
+        instruction: 'New instruction',
+    });
+    const { old, shown, open, focused } = await refreshOpenAlert(
+        withAlerts([flood(), other]),
+        withAlerts([other, updated]),
+    );
+    assert.deepEqual(open, [false, true]);
+    assert.deepEqual(focused, [false, true]);
+    assert.notEqual(shown[1], old);
+    assert.deepEqual(
+        shown[1].children.map((node) => node.textContent),
+        ['Flood Warning until 9 PM', 'Old description', 'New instruction'],
+    );
+});
+
+test('an alert summary falls back from headline to event to a generic label', async () => {
+    const alerts = [flood(), flood({ headline: null }), flood({ headline: null, event: null })];
+    const { shown } = await refreshOpenAlert(withAlerts(alerts), withAlerts(alerts));
+    assert.deepEqual(
+        shown.map((details) => details.children[0].textContent),
+        ['Flood Warning until 6 PM', 'Flood Warning', 'Weather alert'],
+    );
+});
+
+test('alerts without IDs match only on a unique event and effective time', async () => {
+    const anonymous = flood({ id: null });
+    const later = flood({ id: null, effectiveAt: '2026-10-02T02:00:00Z' });
+    const undated = flood({ id: null, effectiveAt: null });
+    const matched = await refreshOpenAlert(
+        withAlerts([anonymous, later]),
+        withAlerts([later, anonymous]),
+    );
+    assert.deepEqual(matched.open, [false, true]);
+    assert.deepEqual(matched.focused, [false, true]);
+    for (const [name, before, after] of [
+        ['duplicates before', [anonymous, anonymous], [anonymous]],
+        ['duplicates after', [anonymous], [anonymous, anonymous]],
+        ['shared with an alert that has an ID', [anonymous], [anonymous, flood()]],
+        ['new effective time', [anonymous], [later]],
+        ['no effective time', [undated], [undated]],
+        ['different ID', [flood()], [flood({ id: 'urn:alert:9' })]],
+    ]) {
+        const { open, focused } = await refreshOpenAlert(withAlerts(before), withAlerts(after));
+        assert.ok(!open.includes(true), name);
+        assert.ok(!focused.includes(true), name);
+    }
+});
+
+test('a refreshed report for another location does not inherit open alerts', async () => {
+    const before = withAlerts([flood()]);
+    const location = { ...before.location, name: 'Tacoma, WA', latitude: 47.2 };
+    const { open, focused } = await refreshOpenAlert(before, { ...before, location });
+    assert.deepEqual(open, [false]);
+    assert.deepEqual(focused, [false]);
+});
+
+test('a refresh neither takes focus from another control nor opens closed alerts', async () => {
+    const b = page();
+    b.nodes.get('search').trigger('submit');
+    b.pending[0].resolve(json({ data: withAlerts([flood()]) }));
+    await tick();
+    b.nodes.get('alerts').children[0].open = true;
+    b.nodes.get('city').focus();
+    for (const open of [true, false]) {
+        await b.advance(120000);
+        b.pending
+            .at(-1)
+            .resolve(
+                json({ data: withAlerts([flood()], { assembledAt: '2026-10-02T03:09:00Z' }) }),
+            );
+        await tick();
+        const [details] = b.nodes.get('alerts').children;
+        assert.equal(Boolean(details.open), open);
+        assert.equal(b.document.activeElement, b.nodes.get('city'));
+        details.open = false;
+    }
+});
+
+test('searching again starts with closed alerts', async () => {
+    const b = page();
+    for (const index of [0, 1]) {
+        b.nodes.get('search').trigger('submit');
+        b.pending[index].resolve(json({ data: withAlerts([flood()]) }));
+        await tick();
+        const [details] = b.nodes.get('alerts').children;
+        assert.ok(!details.open);
+        details.open = true;
+    }
+});
+
+test('missing forecast names, conditions and wind never render as null', async () => {
+    const missing = { name: null, condition: null, wind: '', temperature: null, isDaytime: true };
+    const unavailable = [
+        'Forecast: Conditions unavailable',
+        'Forecast',
+        'Unavailable',
+        'Conditions unavailable',
+        'Wind unavailable',
+    ];
+    const complete = { ...missing, name: 'Today', condition: 'Sunny', wind: '5 mph NW' };
+    for (const [period, expected] of [
+        [missing, unavailable],
+        [{ ...missing, wind: null }, unavailable],
+        [complete, ['Today: Sunny', 'Today', 'Unavailable', 'Sunny', 'Wind 5 mph NW']],
+    ]) {
+        const b = page();
+        b.nodes.get('search').trigger('submit');
+        b.pending[0].resolve(json({ data: { ...report('checked'), forecast: [period] } }));
+        await tick();
+        const [card] = b.nodes.get('days').children;
+        assert.deepEqual(
+            [
+                b.nodes.get('outlookTitle').textContent,
+                ...card.children.map((node) => node.textContent),
+            ],
+            expected,
+        );
+    }
+});
+
+test('a forecast period without a usable name is labeled by its start time', async () => {
+    const { nodes, pending } = page();
+    nodes.get('search').trigger('submit');
+    const period = {
+        name: ' ',
+        startsAt: '2026-10-03T01:00:00Z',
+        condition: ' ',
+        wind: '',
+        temperature: null,
+        isDaytime: true,
+    };
+    pending[0].resolve(json({ data: { ...report('checked'), forecast: [period] } }));
+    await tick();
+    const label = /^Fri,? 6\sPM/;
+    assert.match(nodes.get('outlookTitle').textContent, label);
+    assert.match(nodes.get('outlookTitle').textContent, /: Conditions unavailable$/);
+    assert.match(nodes.get('days').children[0].children[0].textContent, label);
+});
+
+// Hour `offset` of a forecast that starts at 8 PM Pacific.
+const hour = (offset, temperature = 60 + offset) => ({
+    startsAt: new Date(Date.parse('2026-10-02T03:00:00Z') + offset * 3600000).toISOString(),
+    temperature: temperature === null ? null : { value: temperature, unit: '°F' },
+    precipitationProbabilityPercent: 20,
+    condition: 'Cloudy',
+});
+const day = Array.from({ length: 24 }, (_, offset) => offset);
+async function chart(hourly) {
+    const { nodes, pending } = page();
+    nodes.get('search').trigger('submit');
+    pending[0].resolve(json({ data: { ...report('checked'), hourly } }));
+    await tick();
+    const shapes = nodes.get('chart').children[0]?.children ?? [];
+    const tagged = (tag, name) =>
+        shapes.filter((shape) => shape.tag === tag).map((shape) => shape.attributes.get(name));
+    return {
+        cells: nodes
+            .get('hours')
+            .children.map((cell) =>
+                `${cell.textContent} ${cell.children[0].textContent}`.replace(/\s/g, ' '),
+            ),
+        lines: tagged('polyline', 'points').map((points) =>
+            points.split(' ').map((point) => Number(point.split(',')[0])),
+        ),
+        areas: tagged('path', 'd').length,
+        dots: tagged('circle', 'cx').map(Number),
+    };
+}
+
+test('a complete day of hours draws one line through every third hour', async () => {
+    const { cells, lines, areas, dots } = await chart(day.map((offset) => hour(offset)));
+    assert.deepEqual(cells, [
+        '8 PM 60°',
+        '11 PM 63°',
+        '2 AM 66°',
+        '5 AM 69°',
+        '8 AM 72°',
+        '11 AM 75°',
+        '2 PM 78°',
+        '5 PM 81°',
+    ]);
+    assert.deepEqual(lines, [[50, 150, 250, 350, 450, 550, 650, 750]]);
+    assert.equal(areas, 1);
+    assert.equal(dots.length, 8);
+});
+
+test('missing hours are sampled by start time, shown as gaps and never connected', async () => {
+    // Hour 4 lies between two samples; hour 12 is itself a sample.
+    const kept = day.filter((offset) => offset !== 4 && offset !== 12);
+    const { cells, lines, areas, dots } = await chart(kept.map((offset) => hour(offset)));
+    assert.deepEqual(cells, [
+        '8 PM 60°',
+        '11 PM 63°',
+        '2 AM 66°',
+        '5 AM 69°',
+        '8 AM —',
+        '11 AM 75°',
+        '2 PM 78°',
+        '5 PM 81°',
+    ]);
+    assert.deepEqual(lines, [
+        [50, 150],
+        [250, 350],
+        [550, 650, 750],
+    ]);
+    assert.equal(areas, 3);
+    assert.deepEqual(dots, [50, 150, 250, 350, 550, 650, 750]);
+});
+
+test('an hour without a temperature breaks the line instead of hiding the chart', async () => {
+    const { cells, lines } = await chart(
+        day.map((offset) => hour(offset, offset === 9 ? null : 60)),
+    );
+    assert.equal(cells[3], '5 AM —');
+    assert.deepEqual(lines, [
+        [50, 150, 250],
+        [450, 550, 650, 750],
+    ]);
 });

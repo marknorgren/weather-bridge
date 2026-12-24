@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Faults, coordinates, fixture, seattle, wire};
+use common::{Faults, Reading, coordinates, fixture, seattle, wire};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, atomic::Ordering},
@@ -85,6 +85,63 @@ async fn stale_reading_with_temperature_beats_later_reading_without_one() {
     assert_eq!(report["current"]["station"], "NEAR");
     assert_eq!(report["current"]["stale"], true);
     assert_eq!(report["current"]["temperature"]["value"], 68.0);
+}
+/// The stations a harness was asked for an observation, in request order.
+fn stations_tried(h: &common::Harness) -> Vec<String> {
+    h.requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|r| {
+            r.strip_suffix("/observations/latest")?
+                .strip_prefix("/stations/")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+/// A temperature outranks freshness, freshness decides between equals, and the nearest
+/// station wins a tie. Only a fresh reading with a temperature ends the search.
+#[tokio::test(start_paused = true)]
+async fn observations_rank_by_temperature_then_freshness_then_distance() {
+    let reading = |fresh, temperature| Reading { fresh, temperature };
+    let best = reading(true, true);
+    let stale = reading(false, true);
+    let fresh_bare = reading(true, false);
+    let stale_bare = reading(false, false);
+    let mut wrong = Vec::new();
+    for (readings, expected, tried) in [
+        ([best, best, best], "NEAR", 1),
+        ([stale, best, best], "MID", 2),
+        ([fresh_bare, stale, best], "FAR", 3),
+        // A stale temperature beats a fresh reading without one, whichever is nearer.
+        ([stale, fresh_bare, fresh_bare], "NEAR", 3),
+        ([fresh_bare, stale, fresh_bare], "MID", 3),
+        ([fresh_bare, stale_bare, stale], "FAR", 3),
+        // Without any temperature, fresh beats stale.
+        ([stale_bare, fresh_bare, stale_bare], "MID", 3),
+        ([fresh_bare, stale_bare, stale_bare], "NEAR", 3),
+        // Equal ranks keep the nearest.
+        ([stale, stale, stale], "NEAR", 3),
+        ([fresh_bare, fresh_bare, fresh_bare], "NEAR", 3),
+        ([stale_bare, stale_bare, stale_bare], "NEAR", 3),
+    ] {
+        let h = fixture(Faults {
+            three_stations: true,
+            readings: Some(readings),
+            ..Default::default()
+        })
+        .await;
+        let _clock = common::small_clock_steps();
+        let report = wire(h.weather.report(seattle()).await);
+        let actual = (
+            report["current"]["station"].as_str().unwrap().to_owned(),
+            stations_tried(&h).len(),
+        );
+        if actual != (expected.to_owned(), tried) {
+            wrong.push(format!("{readings:?}: {actual:?}, not {expected} {tried}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 #[tokio::test]
 async fn future_dated_observation_is_not_fresh() {
@@ -709,6 +766,169 @@ async fn slow_observation_stations_degrade_the_report_instead_of_timing_it_out()
         "{:?}",
         started.elapsed()
     );
+}
+/// Longer than any deadline: a station that never answers.
+const HUNG: Duration = Duration::from_secs(3600);
+/// The value of one metric series, such as `name{label="x"}`.
+fn metric(text: &str, series: &str) -> f64 {
+    text.lines()
+        .find_map(|line| line.strip_prefix(series)?.strip_prefix(' ')?.parse().ok())
+        .unwrap_or_else(|| panic!("missing {series}:\n{text}"))
+}
+/// How many observation requests ended with `outcome`.
+fn observation_outcomes(text: &str, outcome: &str) -> f64 {
+    let labels = format!("kind=\"observation\",outcome=\"{outcome}\"");
+    metric(
+        text,
+        &format!("weather_bridge_upstream_requests_total{{{labels}}}"),
+    )
+}
+/// A hung nearest station costs its share of the search, not the whole search.
+#[tokio::test(start_paused = true)]
+async fn hung_nearest_station_leaves_time_for_a_fresh_farther_one() {
+    let h = fixture(Faults {
+        near_observation_delay: HUNG,
+        three_stations: true,
+        mid_fresh_observation: true,
+        ..Default::default()
+    })
+    .await;
+    let _clock = common::small_clock_steps();
+    let started = tokio::time::Instant::now();
+    let report = wire(h.weather.report(seattle()).await);
+    let elapsed = started.elapsed();
+    assert_eq!(report["current"]["station"], "MID");
+    assert_eq!(report["warnings"], json!([]));
+    assert!(
+        (Duration::from_secs(4)..Duration::from_secs(8)).contains(&elapsed),
+        "a third of the 12 s search, plus loopback time: {elapsed:?}"
+    );
+
+    // The abandoned request is one cancellation with its latency, not a failure.
+    let text = metrics_text(&h.weather).await;
+    assert_eq!(observation_outcomes(&text, "cancelled"), 1.0);
+    assert_eq!(observation_outcomes(&text, "failure"), 0.0);
+    assert_eq!(observation_outcomes(&text, "success"), 1.0);
+    let latency = "weather_bridge_upstream_request_duration_seconds";
+    let count = metric(&text, &format!("{latency}_count{{kind=\"observation\"}}"));
+    assert_eq!(count, 2.0);
+    let seconds = metric(&text, &format!("{latency}_sum{{kind=\"observation\"}}"));
+    assert!((3.0..8.0).contains(&seconds), "{seconds}");
+    for reason in ["transport", "status", "oversized", "decode", "required"] {
+        let series = format!("weather_bridge_upstream_failures_total{{reason=\"{reason}\"}}");
+        assert_eq!(metric(&text, &series), 0.0, "{reason}");
+    }
+
+    // The nearer station may answer next time, so no cache may store this complete report.
+    let path = format!("/v1/weather?{SEATTLE}");
+    assert_eq!(http_get(&h.weather, &path).await, (200, "no-store".into()));
+}
+/// Once a usable reading is in hand, a farther station's timeout leaves the report
+/// complete and cacheable, like any other farther failure.
+#[tokio::test(start_paused = true)]
+async fn hung_farther_station_keeps_a_complete_report_cacheable() {
+    let h = fixture(Faults {
+        mid_observation_delay: HUNG,
+        three_stations: true,
+        ..Default::default()
+    })
+    .await;
+    let _clock = common::small_clock_steps();
+    let path = format!("/v1/weather?{SEATTLE}");
+    assert_fresh_for_at_most_two_minutes(http_get(&h.weather, &path).await, &path);
+    assert_eq!(
+        stations_tried(&h),
+        ["NEAR", "MID", "FAR"],
+        "a timeout moves on to the next station"
+    );
+}
+/// The accepted cost of sharing the search: with three stations, a nearest answer slower
+/// than its 4 s share is lost even when the farther stations then have nothing. With two
+/// stations the share is 6 s, so the same answer is in time.
+#[tokio::test(start_paused = true)]
+async fn slow_nearest_answer_is_lost_only_beyond_its_share() {
+    for (three_stations, station) in [(false, Some("NEAR")), (true, None)] {
+        let h = fixture(Faults {
+            near_observation_delay: Duration::from_secs(5),
+            three_stations,
+            ..Default::default()
+        })
+        .await;
+        let _clock = common::small_clock_steps();
+        let report = wire(h.weather.report(seattle()).await);
+        assert_eq!(report["current"]["station"].as_str(), station);
+        let warnings = report["warnings"].to_string();
+        assert_eq!(
+            warnings.contains("No recent station observation"),
+            station.is_none(),
+            "{warnings}"
+        );
+    }
+}
+/// Time the nearest station did not use goes to the rest. MID is the report's seventh
+/// request, so it waits 1 s for the pace and then answers in 4 s: within its 6 s share,
+/// which includes that wait, but not within a fixed 4 s.
+#[tokio::test(start_paused = true)]
+async fn unused_observation_time_rolls_forward() {
+    let h = fixture(Faults {
+        mid_observation_delay: Duration::from_secs(4),
+        three_stations: true,
+        mid_fresh_observation: true,
+        ..Default::default()
+    })
+    .await;
+    let _clock = common::small_clock_steps();
+    let report = wire(h.weather.report(seattle()).await);
+    assert_eq!(report["current"]["station"], "MID");
+}
+#[tokio::test(start_paused = true)]
+async fn all_hung_stations_are_tried_in_order_within_the_search_budget() {
+    let h = fixture(Faults {
+        observation_delay: HUNG,
+        three_stations: true,
+        ..Default::default()
+    })
+    .await;
+    let _clock = common::small_clock_steps();
+    let started = tokio::time::Instant::now();
+    let report = wire(h.weather.report(seattle()).await);
+    let elapsed = started.elapsed();
+    assert!(report["current"].is_null());
+    assert_eq!(stations_tried(&h), ["NEAR", "MID", "FAR"]);
+    assert!(
+        (Duration::from_secs(12)..Duration::from_secs(13)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    let text = metrics_text(&h.weather).await;
+    assert_eq!(observation_outcomes(&text, "cancelled"), 3.0);
+    assert_eq!(observation_outcomes(&text, "failure"), 0.0);
+}
+/// A search that resumes after its whole budget has passed starts no further request.
+#[tokio::test(start_paused = true)]
+async fn an_exhausted_observation_search_starts_no_new_request() {
+    let h = fixture(Faults {
+        observation_delay: HUNG,
+        three_stations: true,
+        ..Default::default()
+    })
+    .await;
+    let _clock = common::small_clock_steps();
+    let weather = h.weather.clone();
+    let report = tokio::spawn(async move { wire(weather.report(seattle()).await) });
+    let first_station = async {
+        while stations_tried(&h).is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), first_station)
+        .await
+        .expect("no station was asked for an observation");
+    tokio::time::advance(Duration::from_secs(13)).await;
+    assert!(report.await.unwrap()["current"].is_null());
+    assert_eq!(stations_tried(&h), ["NEAR"]);
+    let text = metrics_text(&h.weather).await;
+    let started = "weather_bridge_upstream_request_duration_seconds_count{kind=\"observation\"}";
+    assert_eq!(metric(&text, started), 1.0, "only NEAR was requested");
 }
 /// Start `count` reports at once, each for its own grid point so none shares a cached
 /// document, and return each outcome with how long it took.

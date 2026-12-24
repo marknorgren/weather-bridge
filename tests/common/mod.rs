@@ -74,6 +74,12 @@ impl FromStr for DevScenario {
             })
     }
 }
+/// A station reading, by the two properties that rank observations.
+#[derive(Clone, Copy, Debug)]
+pub struct Reading {
+    pub fresh: bool,
+    pub temperature: bool,
+}
 /// Fixture failure modes. Every upstream outage is opt-in per test.
 #[derive(Clone, Copy, Default)]
 pub struct Faults {
@@ -82,7 +88,13 @@ pub struct Faults {
     pub points_fail: bool,
     pub forecast_fail: bool,
     pub forecast_missing: bool,
+    /// /forecast answers HTTP 200 with this JSON body.
+    pub forecast_body: Option<&'static str>,
+    /// /hourly answers HTTP 200 with this JSON body.
+    pub hourly_body: Option<&'static str>,
     pub stations_fail: bool,
+    /// /alerts/active answers only after this delay.
+    pub alerts_delay: Duration,
     /// /alerts/active answers 200 with a body that has no `features` array.
     pub alerts_malformed: bool,
     /// /hourly answers 200 with a body that is not JSON.
@@ -105,6 +117,8 @@ pub struct Faults {
     pub stations_link_off_origin: bool,
     /// The hourly and station links deliberately name the same URL.
     pub shared_hourly_stations_link: bool,
+    /// The daily and hourly forecast links deliberately name the same URL.
+    pub shared_forecast_hourly_link: bool,
     /// The forecast, hourly and station links live under `/points/` and answer 404.
     pub links_under_points: bool,
     /// The first nearest-station observation has properties but no timestamp.
@@ -116,6 +130,12 @@ pub struct Faults {
     pub required_delay: Duration,
     /// Every station observation answers only after this delay.
     pub observation_delay: Duration,
+    /// NEAR answers this much later than `observation_delay`.
+    pub near_observation_delay: Duration,
+    /// MID answers this much later than `observation_delay`.
+    pub mid_observation_delay: Duration,
+    /// With `three_stations`, what NEAR, MID and FAR answer, whatever the flags below say.
+    pub readings: Option<[Reading; 3]>,
     /// /stations lists a third station, so a report can try three observations.
     pub three_stations: bool,
     /// With `three_stations`, the second-nearest station MID answers a fresh observation
@@ -163,6 +183,13 @@ async fn response(State(f): State<Fixture>, uri: Uri) -> Response {
     };
     let delay = match uri.path() {
         path if path.starts_with("/points/") || path == "/forecast" => f.faults.required_delay,
+        "/alerts/active" => f.faults.alerts_delay,
+        "/stations/NEAR/observations/latest" => {
+            f.faults.observation_delay + f.faults.near_observation_delay
+        }
+        "/stations/MID/observations/latest" => {
+            f.faults.observation_delay + f.faults.mid_observation_delay
+        }
         path if path.ends_with("/observations/latest") => f.faults.observation_delay,
         _ => Duration::ZERO,
     };
@@ -183,6 +210,22 @@ fn document(
     uri: &Uri,
     request_number: usize,
 ) -> (StatusCode, Json<Value>) {
+    if let Some(readings) = faults.readings {
+        for (station, reading) in ["NEAR", "MID", "FAR"].into_iter().zip(readings) {
+            if uri.path() == format!("/stations/{station}/observations/latest") {
+                let age = chrono::Duration::hours(if reading.fresh { 0 } else { 5 });
+                let timestamp =
+                    (chrono::Utc::now() - age).to_rfc3339_opts(SecondsFormat::Secs, true);
+                let temperature = reading.temperature.then_some(20);
+                return (
+                    StatusCode::OK,
+                    Json(
+                        json!({"properties":{"timestamp":timestamp,"temperature":{"value":temperature,"unitCode":"wmoUnit:degC"},"textDescription":"Clear"}}),
+                    ),
+                );
+            }
+        }
+    }
     let value = match uri.path() {
         "/points/47.61,-122.33" if faults.points_fail => return unavailable(),
         "/points/47.61,-122.33" if faults.points_malformed_once && request_number == 1 => {
@@ -206,6 +249,11 @@ fn document(
                 )
             } else {
                 ("/forecast", "/hourly", "/stations")
+            };
+            let hourly = if faults.shared_forecast_hourly_link {
+                forecast
+            } else {
+                hourly
             };
             let grid = if faults.every_point_covered {
                 format!("?grid={}", uri.path().trim_start_matches("/points/"))
@@ -241,6 +289,12 @@ fn document(
         }
         "/hourly" if faults.hourly_missing_periods => {
             json!({"properties":{"updateTime":"2026-09-30T12:00:00Z"}})
+        }
+        "/forecast" if faults.forecast_body.is_some() => {
+            serde_json::from_str(faults.forecast_body.unwrap()).unwrap()
+        }
+        "/hourly" if faults.hourly_body.is_some() => {
+            serde_json::from_str(faults.hourly_body.unwrap()).unwrap()
         }
         "/forecast" | "/hourly" => {
             json!({"properties":{"updateTime":"2026-09-30T12:00:00Z","periods":[{"name":"Today","startTime":"2026-09-30T13:00:00Z","endTime":"2026-09-30T14:00:00Z","isDaytime":true,"temperature":68,"temperatureUnit":"F","windSpeed":"5 to 10 mph","windDirection":"NW","shortForecast":"Sunny","detailedForecast":"Sunny today.","probabilityOfPrecipitation":{"value":null}}]}})
@@ -300,6 +354,11 @@ fn document(
         _ => return (StatusCode::NOT_FOUND, Json(json!({"error":"not found"}))),
     };
     (StatusCode::OK, Json(value))
+}
+/// A forecast document holding `periods`, for the `forecast_body` and `hourly_body` faults.
+pub fn forecast_body(periods: &[Value]) -> Option<&'static str> {
+    let body = json!({"properties":{"updateTime":"2026-09-30T12:00:00Z","periods":periods}});
+    Some(Box::leak(body.to_string().into_boxed_str()))
 }
 pub struct Harness {
     pub weather: Arc<Weather>,
