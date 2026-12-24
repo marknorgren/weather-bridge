@@ -50,7 +50,7 @@ pub struct Attribution {
     pub license: Option<String>,
 }
 
-/// Up to ten city search matches, ordered by population.
+/// Up to ten city search matches: exact matches first, then by population (largest first), then by ID.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(transparent)]
 pub struct Cities(#[schemars(length(max = 10))] pub Vec<crate::cities::City>);

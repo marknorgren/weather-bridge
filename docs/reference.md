@@ -27,7 +27,7 @@ Any other combination is a usage error. `--units us|metric` picks units. `--json
 
 "Alerts could not be checked" means NWS failed. It never means there are no alerts.
 
-Errors print to stderr, or to stdout as JSON with `--json`. An ambiguous or unknown city lists numbered choices, such as `Franklin, TN (id 4623560)`. Rerun with `--city-id` or `"City, ST"`.
+Errors print to stderr, or to stdout as JSON with `--json`. An ambiguous or unknown city lists numbered choices, such as `Franklin, TN (id 4623560)`. Rerun with `--city-id` or `"City, ST"`. If the matches are in the same state, such as `Franklin, NC`, only `--city-id` works.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -108,7 +108,7 @@ Build with `cargo build --locked`, then point your MCP client at the binary:
 }
 ```
 
-In stdio mode, logs go to stderr and stdout carries only MCP messages. `serve` also exposes Streamable HTTP at `http://127.0.0.1:8790/mcp`. It accepts MCP 2026-07-28 and 2025-11-25 clients and keeps no sessions.
+In stdio mode, logs go to stderr and stdout carries only MCP messages. After successful initialization, the process exits 0 when the client closes stdin, or within about five seconds of SIGTERM or Ctrl-C. `serve` also exposes Streamable HTTP at `http://127.0.0.1:8790/mcp`. It accepts MCP 2026-07-28 and 2025-11-25 clients and keeps no sessions.
 
 | Tool | Returns |
 | --- | --- |

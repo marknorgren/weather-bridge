@@ -156,7 +156,7 @@ pub(super) fn rest_router() -> (Router<Arc<Weather>>, aide::openapi::OpenApi) {
         .api_route("/v1/cities", get_with(cities, |op| {
             let op = op.id("searchCities").summary("Search US city names or prefixes; optional state qualifier");
             let mut op = op;
-            super::openapi::success_description(op.inner_mut(), "Up to 10 exact or prefix matches ordered by population");
+            super::openapi::success_description(op.inner_mut(), "Up to 10 exact or prefix matches: exact matches first, then by population (largest first), then by ID");
             super::openapi::errors(op.inner_mut(), &[ErrorCode::InvalidLocation, ErrorCode::Forbidden, ErrorCode::RequestTooLarge, ErrorCode::UpstreamTimeout]);
             op
         }))

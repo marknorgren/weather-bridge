@@ -198,7 +198,7 @@
         ]
       },
       "Cities": {
-        "description": "Up to ten city search matches, ordered by population.",
+        "description": "Up to ten city search matches: exact matches first, then by population (largest first), then by ID.",
         "items": {
           "$ref": "#/components/schemas/City"
         },
@@ -1175,7 +1175,7 @@
                 }
               }
             },
-            "description": "Up to 10 exact or prefix matches ordered by population"
+            "description": "Up to 10 exact or prefix matches: exact matches first, then by population (largest first), then by ID"
           },
           "400": {
             "content": {

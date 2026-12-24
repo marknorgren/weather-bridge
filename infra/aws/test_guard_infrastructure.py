@@ -63,6 +63,17 @@ class GuardInfrastructureTests(unittest.TestCase):
         workflow = (root / '.github/workflows/release.yml').read_text()
         self.assertIn('secrets.OWNER_NOTIFICATION_EMAIL', workflow)
 
+    def test_setup_guide_lists_the_owner_address_as_an_optional_secret(self):
+        guide = Path(__file__).with_name('README.md').read_text()
+        step = re.search(r'^4\. Configure .*?(?=^5\. )', guide, re.MULTILINE | re.DOTALL).group()
+        marker = re.search(r'optional\s+environment\s+secret', step)
+        self.assertIsNotNone(marker, 'step 4 must describe an optional environment secret')
+        variables, secret = step[:marker.start()], step[marker.end():]
+        self.assertNotIn('OWNER_NOTIFICATION_EMAIL', variables)
+        self.assertIn('OWNER_NOTIFICATION_EMAIL', secret)
+        for name in ('RESERVED_CONCURRENCY', 'CLOUDFRONT_PLAN', 'CUSTOM_DOMAIN'):
+            self.assertIn(name, variables)
+
     def test_alarm_names_match_runtime_checks_and_preserve_shutdown_backstop(self):
         for logical, name in [('GuardErrorAlarm', 'weather-bridge-guard-error'),
                               ('ScheduleFailureAlarm', 'weather-bridge-schedule-failure')]:

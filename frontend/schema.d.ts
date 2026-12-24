@@ -167,7 +167,7 @@ export interface components {
         };
         /** @description Alert check outcomes for endpoints that check alerts. */
         CheckedAlertsStatus: "checked" | "unavailable";
-        /** @description Up to ten city search matches, ordered by population. */
+        /** @description Up to ten city search matches: exact matches first, then by population (largest first), then by ID. */
         Cities: components["schemas"]["City"][];
         /** @description `{ "data": ..., "meta": ... }` wrapper for every successful response. */
         CitiesEnvelope: {
@@ -549,7 +549,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 10 exact or prefix matches ordered by population */
+            /** @description Up to 10 exact or prefix matches: exact matches first, then by population (largest first), then by ID */
             200: {
                 headers: {
                     [name: string]: unknown;

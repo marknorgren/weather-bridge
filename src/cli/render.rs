@@ -52,7 +52,11 @@ pub fn weather_text(report: &WeatherReport) -> String {
         );
     }
     for alert in &report.alerts {
-        let headline = alert.headline.as_deref().unwrap_or("Weather alert");
+        let headline = alert
+            .headline
+            .as_deref()
+            .or(alert.event.as_deref())
+            .unwrap_or("Weather alert");
         out += &format!("\nALERT: {headline}\n");
     }
     for warning in &report.warnings {
@@ -225,7 +229,14 @@ pub fn error_text(error: &Error) -> String {
                 city.id
             );
         }
-        out += "\nHint: rerun with --city-id <ID>, or qualify the name as \"City, ST\".\n";
+        // A state cannot settle an ambiguity between cities in the same state.
+        let same_state = error.code == ErrorCode::AmbiguousCity
+            && choices.iter().all(|c| c.state == choices[0].state);
+        out += if same_state {
+            "\nHint: rerun with --city-id <ID>.\n"
+        } else {
+            "\nHint: rerun with --city-id <ID>, or qualify the name as \"City, ST\".\n"
+        };
     }
     out
 }
@@ -294,6 +305,18 @@ mod tests {
              Note: Alerts could not be checked. This does not mean there are no alerts.\n\n\
              Sources: National Weather Service · GeoNames\n"
         );
+    }
+    #[tokio::test]
+    async fn alerts_without_a_headline_show_their_event() {
+        use super::common::{Faults, fixture, seattle};
+        let h = fixture(Faults::default()).await;
+        let mut report = h.weather.report(seattle()).await.unwrap();
+        report.alerts[0].headline = None;
+        let text = weather_text(&report);
+        assert!(text.contains("\nALERT: Wind Advisory\n"), "{text}");
+        report.alerts[0].event = None;
+        let text = weather_text(&report);
+        assert!(text.contains("\nALERT: Weather alert\n"), "{text}");
     }
     #[test]
     fn exit_codes_follow_the_documented_split() {

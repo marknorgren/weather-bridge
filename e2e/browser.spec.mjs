@@ -121,6 +121,59 @@ test('HTTP Age expires alerts, retains weather on outage, then recovers', async 
     expect(calls).toBe(3);
 });
 
+test('refresh keeps the open alert and keyboard focus but shows the new text', async ({ page }) => {
+    const alert = (id, instruction) => ({
+        id,
+        event: 'Flood Warning',
+        headline: `Flood Warning ${id}`,
+        description: 'Fixture description',
+        instruction,
+        effectiveAt: now,
+    });
+    let calls = 0;
+    await page.route('**/v1/weather?**', (route) => {
+        calls++;
+        return reply(
+            route,
+            report({
+                assembledAt: new Date(Date.parse(now) + (calls - 1) * 120000).toISOString(),
+                alerts:
+                    calls === 1
+                        ? [alert('one', 'Old instruction'), alert('two', 'Other instruction')]
+                        : [
+                              alert('two', 'Other instruction'),
+                              alert('one', `New instruction ${calls}`),
+                          ],
+            }),
+        );
+    });
+    await load(page);
+    // `has` matches relative to each details element, so its locator cannot name #alerts.
+    const details = page.locator('#alerts details', {
+        has: page.locator('summary', { hasText: 'Flood Warning one' }),
+    });
+    const summary = details.locator('summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(details).toHaveAttribute('open', '');
+
+    await page.clock.runFor(120000);
+    await expect(details).toContainText('New instruction 2');
+    await expect(page.locator('#alerts')).not.toContainText('Old instruction');
+    await expect(details).toHaveAttribute('open', '');
+    await expect(page.locator('#alerts details[open]')).toHaveCount(1);
+    await expect(summary).toBeFocused();
+    // The restored summary is still operable from the keyboard.
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#alerts details[open]')).toHaveCount(0);
+
+    await page.locator('#city').focus();
+    await page.clock.runFor(120000);
+    await expect(details).toContainText('New instruction 3');
+    await expect(page.locator('#alerts details[open]')).toHaveCount(0);
+    await expect(page.locator('#city')).toBeFocused();
+});
+
 test('keyboard city choices resolve ambiguity and metric selection', async ({ page }) => {
     await page.route('**/v1/cities?**', (route) => reply(route, [city]));
     await page.route('**/v1/weather?**', (route) => {

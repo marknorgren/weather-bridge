@@ -49,6 +49,28 @@ fn ambiguity_prints_every_choice_to_stderr_and_exits_2() {
     }
 }
 
+/// Two Franklins are in NC, so "City, ST" cannot settle it.
+#[test]
+fn ambiguity_within_one_state_explains_how_to_use_a_city_id() {
+    for command in ["weather", "hourly", "alerts"] {
+        let out = run(&[command, "Franklin, NC"]);
+        assert_eq!(out.status.code(), Some(2), "{command}");
+        let err = text(&out.stderr);
+        let detail = err.lines().next().unwrap();
+        assert!(
+            detail.contains("--city-id") && detail.contains("cityId"),
+            "{detail}"
+        );
+        assert!(err.contains("(id 4467128)"), "{err}");
+        assert!(err.contains("(id 4467129)"), "{err}");
+        assert!(!err.contains("City, ST"), "{err}");
+        assert!(
+            err.ends_with("\nHint: rerun with --city-id <ID>.\n"),
+            "{err}"
+        );
+    }
+}
+
 #[test]
 fn json_errors_go_to_stdout_with_the_same_exit_code() {
     let out = run(&["weather", "Franklin", "--json"]);

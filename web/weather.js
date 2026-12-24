@@ -707,6 +707,7 @@ SOFTWARE.
     let refreshTimer;
     let expiryTimer;
     let displayedReport = null;
+    let alertViews = [];
     let weatherController = null;
     let freshUntil = 0, reportExpired = false;
     function freshness() {
@@ -858,7 +859,7 @@ SOFTWARE.
       const firstPeriod = d.forecast[0];
       text(
         "outlookTitle",
-        firstPeriod ? `${firstPeriod.name}: ${firstPeriod.condition}` : "Forecast"
+        firstPeriod ? `${firstPeriod.name || "Forecast"}: ${firstPeriod.condition || "Conditions unavailable"}` : "Forecast"
       );
       text("summary", d.summary);
       $("proseUnits").hidden = d.units !== "metric";
@@ -866,16 +867,7 @@ SOFTWARE.
         "issued",
         `Forecast issued ${time(d.sources.forecast.issuedAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
       );
-      $("alerts").replaceChildren();
-      for (const alert of d.alerts) {
-        const details = el("details", "alert");
-        details.append(
-          el("summary", null, alert.headline || alert.event),
-          el("pre", null, alert.description || ""),
-          el("pre", null, alert.instruction || "")
-        );
-        $("alerts").append(details);
-      }
+      renderAlerts(d);
       $("warnings").replaceChildren(...d.warnings.map((warning) => el("p", null, warning)));
       renderHours(d.hourly);
       $("days").replaceChildren();
@@ -884,10 +876,50 @@ SOFTWARE.
         card.append(
           el("h4", null, period.name || "Forecast"),
           el("div", "value", quantity(period.temperature)),
-          el("p", null, period.condition),
-          el("p", null, `Wind ${period.wind}`)
+          el("p", null, period.condition || "Conditions unavailable"),
+          el("p", null, `Wind ${period.wind || "unavailable"}`)
         );
         $("days").append(card);
+      }
+    }
+    function alertKeys(alerts) {
+      const idKey = (alert) => JSON.stringify(["id", alert.id]);
+      const eventKey = (alert) => JSON.stringify(["event", alert.event, alert.effectiveAt]);
+      const counts = /* @__PURE__ */ new Map();
+      const count = (key) => counts.set(key, (counts.get(key) ?? 0) + 1);
+      for (const alert of alerts) {
+        if (alert.id) count(idKey(alert));
+        count(eventKey(alert));
+      }
+      return alerts.map((alert) => {
+        if (!alert.id && (!alert.event || !alert.effectiveAt)) return null;
+        const key = alert.id ? idKey(alert) : eventKey(alert);
+        return counts.get(key) === 1 ? key : null;
+      });
+    }
+    function renderAlerts(d) {
+      const from = displayedReport?.location;
+      const sameLocation = from?.name === d.location.name && from.cityId === d.location.cityId && from.latitude === d.location.latitude && from.longitude === d.location.longitude;
+      const previous = sameLocation ? alertViews : [];
+      const openKeys = new Set(previous.filter((v) => v.details.open).map((v) => v.key));
+      const focusedKey = previous.find((v) => v.summary === document.activeElement)?.key;
+      const keys = alertKeys(d.alerts);
+      alertViews = d.alerts.map((alert, index) => {
+        const key = keys[index] ?? null;
+        const details = el("details", "alert");
+        const label = alert.headline || alert.event || "Weather alert";
+        const summary = el("summary", null, label);
+        details.append(
+          summary,
+          el("pre", null, alert.description || ""),
+          el("pre", null, alert.instruction || "")
+        );
+        details.open = key !== null && openKeys.has(key);
+        return { key, details, summary };
+      });
+      $("alerts").replaceChildren(...alertViews.map((v) => v.details));
+      if (focusedKey) {
+        alertViews.find((v) => v.key === focusedKey)?.summary.focus({ preventScroll: true });
       }
     }
     function renderHours(periods) {
