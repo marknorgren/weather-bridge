@@ -130,6 +130,8 @@ def check_weather(endpoint, request):
     if (data.get("location", {}).get("name") != "Seattle, WA"
             or not isinstance(data.get("forecast"), list) or not data["forecast"]):
         raise Failure("Seattle location or forecast missing")
+    if not isinstance(data.get("hourly"), list):
+        raise Failure("Malformed hourly forecast")
     if data.get("alertsStatus") not in ("checked", "unavailable"):
         raise Failure("Malformed alert status")
     current = data["current"]
@@ -144,6 +146,8 @@ def check_weather(endpoint, request):
         raise Failure("Malformed temperature")
     if current["stale"] or data["alertsStatus"] == "unavailable":
         raise WeatherUnavailable("Seattle observation stale or alert check unavailable")
+    if not data["hourly"]:
+        raise WeatherUnavailable("Seattle hourly forecast unavailable")
     return status, body
 
 

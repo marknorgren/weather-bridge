@@ -160,6 +160,8 @@ class ReleaseVerificationTests(unittest.TestCase):
                               'MissingContextValues': row.get('MissingContextValues', [])}
                              for row in rows if row['EvalActionName'] == action]}
                         for action in command[start:end]]}
+                    if simulation == 'flat':
+                        value = {'EvaluationResults': rows}
                 elif command[1:3] == ['lambda', 'invoke']:
                     if remaining_throttles:
                         remaining_throttles -= 1
@@ -205,6 +207,16 @@ class ReleaseVerificationTests(unittest.TestCase):
                 self.run_deployment([])
         self.assertFalse(any(c[0] == 'terraform' or c[1] in ('lambda', 'iam')
                              for c in self.deployment_calls))
+
+    def test_flat_simulation_results_allow_deployment(self):
+        actions, _, _, _ = self.run_deployment([{'stopped': False}], simulation='flat')
+        self.assertEqual(actions, ['stop', 'stop', 'resume'])
+
+    def test_explicit_resume_does_not_override_a_new_stop(self):
+        with self.assertRaisesRegex(RuntimeError, 'revoked'):
+            self.run_deployment([], extra_args=('--resume-stopped',), stop_results=[
+                {'stopped': True, 'resumeAllowed': True}, {'stopped': True, 'resumeAllowed': False}])
+        self.assertEqual(sum(c[1:3] == ['lambda', 'invoke'] for c in self.deployment_calls), 2)
 
     def test_lost_resume_authority_after_apply_fails_without_resume(self):
         with self.assertRaisesRegex(RuntimeError, 'revoked'):

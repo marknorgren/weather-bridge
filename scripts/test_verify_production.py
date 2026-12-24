@@ -23,7 +23,8 @@ class ProductionTests(unittest.TestCase):
             (200, {"data": {"location": {"name": "Seattle, WA"},
                             "current": {"station": "KBFI", "observedAt": "2026-12-11T21:30:00Z",
                                         "stale": False, "temperature": {"value": 44.6}},
-                            "forecast": [{"name": "Today"}], "alertsStatus": "checked"}}),
+                            "forecast": [{"name": "Today"}], "hourly": [{"name": "Noon"}],
+                            "alertsStatus": "checked"}}),
         ]
 
     def verify(self):
@@ -71,13 +72,13 @@ class ProductionTests(unittest.TestCase):
                              "RELEASE_REVISION": REVISION})
     def test_weather_failure_is_visible_without_blocking_rollback(self, sleep):
         for changes in ({"stale": True}, {"temperature": {"value": None}}, {"alertsStatus": "unavailable"},
-                        {"outage": True}):
+                        {"hourly": []}, {"outage": True}):
             with self.subTest(changes=changes):
                 self.setUp()
                 data = self.responses[-1][1]["data"]
                 if "outage" in changes:
                     self.responses[-1] = (502, {"errors": [{"code": "UPSTREAM_UNAVAILABLE"}]})
-                elif "alertsStatus" in changes:
+                elif "alertsStatus" in changes or "hourly" in changes:
                     data.update(changes)
                 else:
                     data["current"].update(changes)
@@ -107,6 +108,11 @@ class ProductionTests(unittest.TestCase):
         pins = {line.split("@")[1].split()[0] for line in workflow.splitlines()
                 if "uses: actions/checkout@" in line}
         self.assertEqual(len(pins), 1)
+
+    def test_malformed_hourly_forecast_blocks_release(self):
+        self.responses[-1][1]["data"]["hourly"] = {}
+        with self.assertRaisesRegex(gate.Failure, "Malformed hourly"):
+            self.verify()
 
     def test_wrong_location_blocks_release(self):
         self.responses[-1][1]["data"]["location"]["name"] = "Other"

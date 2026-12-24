@@ -129,11 +129,14 @@ pauses and reserving time for the remaining checks. MCP initialization,
 tool discovery and Seattle weather each get up to three attempts for
 transport errors, HTTP 429 or server errors. An incorrect revision, wrong
 tool set, malformed response or persistent service failure blocks release.
-Missing or stale observations, null temperature, unavailable alerts and
-structured upstream failures (502 or 504) also get three attempts. If still
-unavailable, the job reports failed weather verification as a warning in
-the summary and keeps the artifact eligible for rollback. Investigate the
-weather failure separately before using the artifact.
+Missing or stale observations, null temperature, empty hourly forecasts,
+unavailable alerts and structured upstream failures (502 or 504) also get
+three attempts. If still unavailable, the job reports failed weather
+verification as a warning in the summary and keeps the artifact eligible
+for rollback. Investigate the weather failure before using the artifact.
+The FREE plan has a 30-second origin timeout, shorter than the 45-second
+lookup deadline. A persistent CloudFront timeout without a structured
+API error blocks release because the verifier cannot identify the cause.
 Verification never changes the guard or automatically retries a deployment.
 
 For rollback, manually dispatch the workflow on `main` with the numeric run ID
