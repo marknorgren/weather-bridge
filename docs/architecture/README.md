@@ -58,9 +58,9 @@ Axum layers wrap earlier layers, so the request order is: request-ID sanitizatio
 
 ## Weather paths
 
-Every user-facing interface calls the same `Weather` service. The full report can degrade when an optional hourly, alert, station, or observation source fails. The focused hourly operation resolves the location, discovers the NWS grid, fetches only the hourly forecast, normalizes up to 24 periods, and explicitly reports that alerts were not checked. It does not depend on the daily forecast, stations, observations, or alert request.
+Every user-facing interface calls the same `Weather` service. The full report can degrade when an optional hourly, alert, station, or observation source fails. The focused hourly operation resolves the location, discovers the NWS grid, fetches only the hourly forecast, normalizes up to 24 usable periods, and explicitly reports that alerts were not checked. It does not depend on the daily forecast, stations, observations, or alert request.
 
-The NWS client admits only links on its configured origin. Forecast documents and observations remain fresh for up to 120 seconds; grid discovery remains fresh for up to six hours. Incomplete grid discovery is usable for the safe links it contains but expires immediately, so a later lookup retries discovery.
+The NWS client admits only links on its configured origin. Forecast documents and observations remain fresh for up to 120 seconds; grid discovery remains fresh for up to six hours. Incomplete grid discovery is usable for the safe links it contains but expires immediately, so a later lookup retries discovery. A forecast with unusable periods is treated the same way: its usable periods are returned with a warning and the document is not retained ([ADR-0010](../../adrs/adr-0010-usable-forecast-periods.md)).
 
 ## Maintain the model
 

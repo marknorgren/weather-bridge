@@ -52,7 +52,7 @@ Exit codes:
   0  success
   1  upstream or other failure (NWS unavailable, timeout, busy, internal error)
   2  usage error, invalid input, unsupported location, city not found or ambiguous
-  3  printed, but incomplete: alerts could not be checked or a source is missing
+  3  printed, but incomplete: alerts could not be checked, or a source is missing or damaged
 
 Without --json, errors print to stderr. With --json, the error body prints to stdout.";
 

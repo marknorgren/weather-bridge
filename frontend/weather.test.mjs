@@ -24,7 +24,10 @@ class Element {
     replaceChildren(...children) {
         this.children = children;
     }
-    setAttribute() {}
+    attributes = new Map();
+    setAttribute(name, value) {
+        this.attributes.set(name, value);
+    }
     addEventListener(type, fn) {
         this.listeners.set(type, fn);
     }
@@ -89,7 +92,7 @@ function page() {
         addEventListener: (name, fn) => listeners.set(name, fn),
         getElementById: (id) => nodes.get(id),
         createElement: () => attach(new Element()),
-        createElementNS: () => new Element(),
+        createElementNS: (_, tag) => Object.assign(new Element(), { tag }),
     };
     for (const node of nodes.values()) attach(node);
     mountWeatherPage({
@@ -552,4 +555,104 @@ test('missing forecast names, conditions and wind never render as null', async (
             expected,
         );
     }
+});
+
+test('a forecast period without a usable name is labeled by its start time', async () => {
+    const { nodes, pending } = page();
+    nodes.get('search').trigger('submit');
+    const period = {
+        name: ' ',
+        startsAt: '2026-10-03T01:00:00Z',
+        condition: ' ',
+        wind: '',
+        temperature: null,
+        isDaytime: true,
+    };
+    pending[0].resolve(json({ data: { ...report('checked'), forecast: [period] } }));
+    await tick();
+    const label = /^Fri,? 6\sPM/;
+    assert.match(nodes.get('outlookTitle').textContent, label);
+    assert.match(nodes.get('outlookTitle').textContent, /: Conditions unavailable$/);
+    assert.match(nodes.get('days').children[0].children[0].textContent, label);
+});
+
+// Hour `offset` of a forecast that starts at 8 PM Pacific.
+const hour = (offset, temperature = 60 + offset) => ({
+    startsAt: new Date(Date.parse('2026-10-02T03:00:00Z') + offset * 3600000).toISOString(),
+    temperature: temperature === null ? null : { value: temperature, unit: '°F' },
+    precipitationProbabilityPercent: 20,
+    condition: 'Cloudy',
+});
+const day = Array.from({ length: 24 }, (_, offset) => offset);
+async function chart(hourly) {
+    const { nodes, pending } = page();
+    nodes.get('search').trigger('submit');
+    pending[0].resolve(json({ data: { ...report('checked'), hourly } }));
+    await tick();
+    const shapes = nodes.get('chart').children[0]?.children ?? [];
+    const tagged = (tag, name) =>
+        shapes.filter((shape) => shape.tag === tag).map((shape) => shape.attributes.get(name));
+    return {
+        cells: nodes
+            .get('hours')
+            .children.map((cell) =>
+                `${cell.textContent} ${cell.children[0].textContent}`.replace(/\s/g, ' '),
+            ),
+        lines: tagged('polyline', 'points').map((points) =>
+            points.split(' ').map((point) => Number(point.split(',')[0])),
+        ),
+        areas: tagged('path', 'd').length,
+        dots: tagged('circle', 'cx').map(Number),
+    };
+}
+
+test('a complete day of hours draws one line through every third hour', async () => {
+    const { cells, lines, areas, dots } = await chart(day.map((offset) => hour(offset)));
+    assert.deepEqual(cells, [
+        '8 PM 60°',
+        '11 PM 63°',
+        '2 AM 66°',
+        '5 AM 69°',
+        '8 AM 72°',
+        '11 AM 75°',
+        '2 PM 78°',
+        '5 PM 81°',
+    ]);
+    assert.deepEqual(lines, [[50, 150, 250, 350, 450, 550, 650, 750]]);
+    assert.equal(areas, 1);
+    assert.equal(dots.length, 8);
+});
+
+test('missing hours are sampled by start time, shown as gaps and never connected', async () => {
+    // Hour 4 lies between two samples; hour 12 is itself a sample.
+    const kept = day.filter((offset) => offset !== 4 && offset !== 12);
+    const { cells, lines, areas, dots } = await chart(kept.map((offset) => hour(offset)));
+    assert.deepEqual(cells, [
+        '8 PM 60°',
+        '11 PM 63°',
+        '2 AM 66°',
+        '5 AM 69°',
+        '8 AM —',
+        '11 AM 75°',
+        '2 PM 78°',
+        '5 PM 81°',
+    ]);
+    assert.deepEqual(lines, [
+        [50, 150],
+        [250, 350],
+        [550, 650, 750],
+    ]);
+    assert.equal(areas, 3);
+    assert.deepEqual(dots, [50, 150, 250, 350, 550, 650, 750]);
+});
+
+test('an hour without a temperature breaks the line instead of hiding the chart', async () => {
+    const { cells, lines } = await chart(
+        day.map((offset) => hour(offset, offset === 9 ? null : 60)),
+    );
+    assert.equal(cells[3], '5 AM —');
+    assert.deepEqual(lines, [
+        [50, 150, 250],
+        [450, 550, 650, 750],
+    ]);
 });

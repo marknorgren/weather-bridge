@@ -32,6 +32,56 @@ def failing_binary(path: Path, marker: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
+DAILY_PARTIAL = "Some daily forecast periods were unusable and are left out."
+HOURLY_PARTIAL = "Some hourly forecast periods were unusable and are left out."
+
+
+class LiveSourceTests(unittest.TestCase):
+    """Judge report data offline, as the live checks do."""
+
+    @staticmethod
+    def report(*warnings, status="checked"):
+        return {"alertsStatus": status, "warnings": list(warnings)}
+
+    def test_complete_responses_pass(self):
+        smoke.Smoke.sources_ok(self.report())
+        smoke.Smoke.sources_ok(
+            self.report(smoke.ALERTS_NOT_CHECKED, status="not-checked"), alerts=False
+        )
+
+    def test_the_allowed_note_is_the_one_the_service_sends(self):
+        self.assertIn(f'"{smoke.ALERTS_NOT_CHECKED}"', (ROOT / "src/model.rs").read_text())
+
+    def test_reports_reject_any_warning(self):
+        for warning in [
+            DAILY_PARTIAL,
+            HOURLY_PARTIAL,
+            "Hourly forecast is temporarily unavailable.",
+            "No recent station observation is available. Forecast values are shown separately.",
+            smoke.ALERTS_NOT_CHECKED,
+        ]:
+            with self.subTest(warning=warning), self.assertRaises(AssertionError):
+                smoke.Smoke.sources_ok(self.report(warning))
+
+    def test_hourly_rejects_damage_with_or_without_the_allowed_note(self):
+        note = smoke.ALERTS_NOT_CHECKED
+        for warnings in [[HOURLY_PARTIAL], [note, HOURLY_PARTIAL], [note + " Extra."]]:
+            with self.subTest(warnings=warnings), self.assertRaises(AssertionError):
+                smoke.Smoke.sources_ok(
+                    self.report(*warnings, status="not-checked"), alerts=False
+                )
+
+    def test_alert_status_must_match_the_operation(self):
+        for status, alerts in [
+            ("unavailable", True),
+            ("not-checked", True),
+            ("checked", False),
+            ("unavailable", False),
+        ]:
+            with self.subTest(status=status, alerts=alerts), self.assertRaises(AssertionError):
+                smoke.Smoke.sources_ok(self.report(status=status), alerts=alerts)
+
+
 class SmokeStartupTests(unittest.TestCase):
     def run_smoke(self, *arguments: str, env: dict[str, str] | None = None):
         return subprocess.run(

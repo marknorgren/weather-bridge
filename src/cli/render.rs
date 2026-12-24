@@ -29,9 +29,37 @@ pub fn city_label(city: &City) -> String {
     format!("{}, {}", city.name, city.state)
 }
 
+/// When a period starts, as local weekday and time; its name when it has no start.
+fn starts(period: &Period) -> String {
+    period.starts_at.as_deref().map_or_else(
+        || period.name.clone().unwrap_or_else(|| "-".into()),
+        |s| {
+            DateTime::parse_from_rfc3339(s)
+                .map_or_else(|_| s.to_owned(), |t| t.format("%a %H:%M").to_string())
+        },
+    )
+}
+
+/// The period the summary describes, when periods were left out: the first one kept may be
+/// later than a reader expects.
+fn summary_label(report: &WeatherReport) -> String {
+    match report.forecast.first() {
+        Some(first) if report.warnings.contains(&Warning::ForecastIncomplete) => {
+            let name = first.name.clone().filter(|name| !name.trim().is_empty());
+            format!("{}: ", name.unwrap_or_else(|| starts(first)))
+        }
+        _ => String::new(),
+    }
+}
+
 /// Observation, forecast summary, alert headlines and source warnings for `weather`.
 pub fn weather_text(report: &WeatherReport) -> String {
-    let mut out = format!("{}\n\n{}\n", report.location.name, report.summary);
+    let mut out = format!(
+        "{}\n\n{}{}\n",
+        report.location.name,
+        summary_label(report),
+        report.summary
+    );
     if let Some(current) = &report.current {
         // Values print as JSON numbers (68.0, not 68), as the CLI always has.
         let (value, unit) = current.temperature.as_ref().map_or_else(
@@ -131,13 +159,7 @@ fn alerts_line(status: AlertsStatus, count: usize) -> String {
 }
 
 fn hour(period: &Period) -> String {
-    let when = period.starts_at.as_deref().map_or_else(
-        || period.name.clone().unwrap_or_else(|| "-".into()),
-        |s| {
-            DateTime::parse_from_rfc3339(s)
-                .map_or_else(|_| s.to_owned(), |t| t.format("%a %H:%M").to_string())
-        },
-    );
+    let when = starts(period);
     let rain = period
         .precipitation_probability_percent
         .as_ref()
@@ -317,6 +339,58 @@ mod tests {
         report.alerts[0].event = None;
         let text = weather_text(&report);
         assert!(text.contains("\nALERT: Weather alert\n"), "{text}");
+    }
+    #[tokio::test]
+    async fn a_dropped_daily_period_labels_the_summary_and_exits_3() {
+        use super::common::{Faults, fixture, forecast_body, seattle};
+        use serde_json::json;
+        use weather_bridge::model::Completeness;
+        let named = json!({"name": "Tonight", "detailedForecast": "Clear tonight."});
+        let unnamed = json!({"name": " ", "startTime": "2026-10-01T18:00:00-07:00",
+                             "detailedForecast": "Clear tonight."});
+        for (first_kept, label) in [(named, "Tonight"), (unnamed, "Thu 18:00")] {
+            let h = fixture(Faults {
+                forecast_body: forecast_body(&[json!({"name": "Today"}), first_kept]),
+                fresh_observation: true,
+                ..Default::default()
+            })
+            .await;
+            let report = h.weather.report(seattle()).await.unwrap();
+            let text = weather_text(&report);
+            let start = format!("Seattle, WA\n\n{label}: Clear tonight.\n");
+            assert!(text.starts_with(&start), "{text}");
+            assert!(text.contains("\nNote: Some daily forecast"), "{text}");
+            assert_eq!(success_exit_code(report.is_complete()), 3);
+        }
+    }
+    #[tokio::test]
+    async fn unusable_hours_exit_3_when_partial_or_embedded_and_1_when_required() {
+        use super::common::{Faults, fixture, forecast_body, seattle};
+        use serde_json::json;
+        use weather_bridge::model::Completeness;
+        let hour = json!({"startTime": "2026-10-01T15:00:00-07:00", "temperature": 58});
+        let h = fixture(Faults {
+            hourly_body: forecast_body(&[json!(null), hour]),
+            ..Default::default()
+        })
+        .await;
+        let hourly = h.weather.hourly(seattle()).await.unwrap();
+        let text = hourly_text(&hourly);
+        assert_eq!(text.matches(" rain ").count(), 1, "{text}");
+        assert!(text.contains("Thu 15:00"), "{text}");
+        assert!(text.contains("\nNote: Some hourly forecast"), "{text}");
+        assert_eq!(success_exit_code(hourly.is_complete()), 3);
+
+        let h = fixture(Faults {
+            hourly_body: forecast_body(&[json!({"name": "No start", "temperature": 58})]),
+            fresh_observation: true,
+            ..Default::default()
+        })
+        .await;
+        let error = h.weather.hourly(seattle()).await.unwrap_err();
+        assert_eq!(exit_code(error.code), 1);
+        let report = h.weather.report(seattle()).await.unwrap();
+        assert_eq!(success_exit_code(report.is_complete()), 3);
     }
     #[test]
     fn exit_codes_follow_the_documented_split() {

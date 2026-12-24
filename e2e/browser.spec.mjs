@@ -97,6 +97,33 @@ test('weather rendering, stale observations, alert status, and responsive screen
     expect(errors).toEqual([]);
 });
 
+test('a missing hour between samples breaks the trend line and shows its warning', async ({
+    page,
+}) => {
+    const warning =
+        'Some hourly forecast periods were unusable and are left out. Check each start time; hours may be missing.';
+    // Every third hour is sampled, so hour 4 lies between the samples at hours 3 and 6.
+    const hourly = Array.from({ length: 24 }, (_, index) => period(index)).filter(
+        (_, index) => index !== 4,
+    );
+    await page.route('**/v1/weather?**', (route) =>
+        reply(route, report({ hourly, warnings: [warning] })),
+    );
+    await load(page);
+    await expect(page.locator('#warnings')).toHaveText(warning);
+    await expect(page.locator('.hour')).toHaveCount(8);
+    await expect(page.locator('#chart circle')).toHaveCount(8);
+    const lines = await page
+        .locator('#chart polyline')
+        .evaluateAll((nodes) =>
+            nodes.map((node) => Array.from(node.points, (point) => Math.round(point.x))),
+        );
+    expect(lines).toEqual([
+        [50, 150],
+        [250, 350, 450, 550, 650, 750],
+    ]);
+});
+
 test('HTTP Age expires alerts, retains weather on outage, then recovers', async ({ page }) => {
     let calls = 0;
     await page.route('**/v1/weather?**', async (route) => {

@@ -39,12 +39,25 @@ The bounded metrics are:
 | `weather_bridge_build_info` | Package version and embedded revision. |
 | `weather_bridge_http_requests_total` | Responses by matched route and status class. |
 | `weather_bridge_http_request_duration_seconds` | Response latency by matched route. |
-| `weather_bridge_upstream_requests_total` | NWS request outcome by fixed endpoint kind. |
-| `weather_bridge_upstream_request_duration_seconds` | NWS request latency by endpoint kind. |
+| `weather_bridge_upstream_requests_total` | NWS request outcome by fixed endpoint kind: `success`, `outside_coverage`, `failure` or `cancelled`. |
+| `weather_bridge_upstream_request_duration_seconds` | NWS request latency by endpoint kind, including the time until a cancellation. |
 | `weather_bridge_upstream_failures_total` | Transport, status, size, decoding, and required-field failures. |
 | `weather_bridge_cache_access_total` | Document and grid-point cache hits and misses. |
-| `weather_bridge_partial_reports_total` | Successful weather, hourly, or alerts output missing an optional source. |
+| `weather_bridge_partial_reports_total` | Successful weather, hourly, or alerts output with missing or damaged source data. |
 | `weather_bridge_busy_total` | Lookups refused as `BUSY`: by the eight-lookup admission limit, or because the upstream request pace could not start a required request in time. |
+
+`cancelled` means that Weather Bridge stopped waiting for a request it had already sent: a
+station used up its share of the 12-second observation search, the lookup reached its deadline,
+or the client disconnected. It is not an NWS failure, so it does not increment
+`weather_bridge_upstream_failures_total`. A request dropped while it still waits for the upstream
+pace was never sent and has no outcome. Each cancellation is logged at `INFO` with its latency and
+the upstream path without its query. A rising `cancelled` count for `kind="observation"` points to
+slow or hung stations.
+
+The observation search tries up to three stations in order of distance. Each may take an equal
+share of the time left: 4, 6 or 12 seconds for the first of three, two or one. A share includes any
+wait for the upstream pace. Time that a station does not use passes to the next. A nearest station slower than its share is skipped, even when the
+farther stations then have no observation.
 
 Counters and histograms are process-local and reset when the process restarts. Replicas do not
 share them.

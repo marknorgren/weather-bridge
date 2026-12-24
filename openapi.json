@@ -424,6 +424,7 @@
             "type": "integer"
           },
           "hourly": {
+            "description": "The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing.",
             "items": {
               "$ref": "#/components/schemas/Period"
             },
@@ -869,6 +870,7 @@
             "description": "Station observation or null; never a forecast."
           },
           "forecast": {
+            "description": "The first usable daily periods, each with a name or a start time. Unusable ones are left out with a warning.",
             "items": {
               "$ref": "#/components/schemas/Period"
             },
@@ -876,7 +878,7 @@
             "type": "array"
           },
           "hourly": {
-            "description": "Empty when the hourly forecast failed (see warnings).",
+            "description": "The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing. Empty when the hourly forecast failed (see warnings).",
             "items": {
               "$ref": "#/components/schemas/Period"
             },
@@ -890,7 +892,7 @@
             "$ref": "#/components/schemas/ReportSources"
           },
           "summary": {
-            "description": "Official forecast text for the first period.",
+            "description": "Official forecast text for forecast[0], which names the time it covers. When unusable periods were left out (see warnings), that may not be the current period.",
             "type": "string"
           },
           "units": {
@@ -1303,7 +1305,7 @@
                 }
               }
             },
-            "description": "Hourly forecast periods. A failed hourly fetch returns 502."
+            "description": "Hourly forecast periods. Unusable periods are left out with a warning; a failed fetch or no usable period returns 502."
           },
           "400": {
             "content": {

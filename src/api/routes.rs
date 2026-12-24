@@ -172,7 +172,7 @@ pub(super) fn rest_router() -> (Router<Arc<Weather>>, aide::openapi::OpenApi) {
             let op = op.id("getHourlyForecast").summary("Next 24 hourly forecast periods");
             let op = op.description("Supply exactly one location mode: city, cityId, or both lat and lon. Fetches only the NWS grid lookup and hourly forecast; alerts are not checked (alertsStatus is not-checked). Hourly data are cached up to 120 seconds and grid lookups up to six hours. US/territory coverage.");
             let mut op = op;
-            super::openapi::success_description(op.inner_mut(), "Hourly forecast periods. A failed hourly fetch returns 502.");
+            super::openapi::success_description(op.inner_mut(), "Hourly forecast periods. Unusable periods are left out with a warning; a failed fetch or no usable period returns 502.");
             super::openapi::errors(op.inner_mut(), &ErrorCode::ALL);
             op
         }))

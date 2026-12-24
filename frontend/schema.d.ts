@@ -235,6 +235,7 @@ export interface components {
              * @description Upstream responses are cached up to this many seconds.
              */
             cacheMaxAgeSeconds: number;
+            /** @description The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing. */
             hourly: components["schemas"]["Period"][];
             location: components["schemas"]["Location"];
             sources: components["schemas"]["HourlySources"];
@@ -372,12 +373,13 @@ export interface components {
             cacheMaxAgeSeconds: number;
             /** @description Station observation or null; never a forecast. */
             current: components["schemas"]["Observation"] | null;
+            /** @description The first usable daily periods, each with a name or a start time. Unusable ones are left out with a warning. */
             forecast: components["schemas"]["Period"][];
-            /** @description Empty when the hourly forecast failed (see warnings). */
+            /** @description The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing. Empty when the hourly forecast failed (see warnings). */
             hourly: components["schemas"]["Period"][];
             location: components["schemas"]["Location"];
             sources: components["schemas"]["ReportSources"];
-            /** @description Official forecast text for the first period. */
+            /** @description Official forecast text for forecast[0], which names the time it covers. When unusable periods were left out (see warnings), that may not be the current period. */
             summary: string;
             units: components["schemas"]["Units"];
             /** @description Human-readable notes. Source failures make the response partial (Cache-Control: no-store). */
@@ -616,7 +618,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Hourly forecast periods. A failed hourly fetch returns 502. */
+            /** @description Hourly forecast periods. Unusable periods are left out with a warning; a failed fetch or no usable period returns 502. */
             200: {
                 headers: {
                     [name: string]: unknown;
