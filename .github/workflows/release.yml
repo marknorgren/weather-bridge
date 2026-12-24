@@ -88,12 +88,16 @@ jobs:
           retention-days: 90
           compression-level: 0
 
+  browser:
+    if: inputs.release_run_id == ''
+    uses: ./.github/workflows/browser.yml
+
   resolve:
     if: >-
       always() &&
-      ((inputs.release_run_id == '' && needs.build.result == 'success') ||
-       (inputs.release_run_id != '' && needs.build.result == 'skipped'))
-    needs: build
+      ((inputs.release_run_id == '' && needs.build.result == 'success' && needs.browser.result == 'success') ||
+       (inputs.release_run_id != '' && needs.build.result == 'skipped' && needs.browser.result == 'skipped'))
+    needs: [build, browser]
     runs-on: ubuntu-latest
     permissions:
       actions: read
