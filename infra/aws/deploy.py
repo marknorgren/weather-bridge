@@ -383,7 +383,9 @@ state = {'profile': args.profile, 'region': args.region, 'endpoint': endpoint,
          'demoFunction': 'weather-bridge-demo', 'guardFunction': 'weather-bridge-usage-guard'}
 (state_dir / 'state.json').write_text(json.dumps(state, indent=2) + '\n')
 resumed = None
-if args.resume_stopped or (resume_allowed and stopped.get('resumeAllowed') is True):
+if resume_allowed and stopped.get('resumeAllowed') is not True:
+    raise RuntimeError('Deployment recovery ownership was revoked during apply; leaving service stopped.')
+if args.resume_stopped or resume_allowed:
     for attempt in range(13):
         resumed = invoke('resume', deployment=not args.resume_stopped)
         if not resumed['stopped']:

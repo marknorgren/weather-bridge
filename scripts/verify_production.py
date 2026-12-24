@@ -65,9 +65,30 @@ def fetch(url, body=None, headers=None):
             return response.status, {}
 
 
-def verify(endpoint, revision, request=fetch):
+class WeatherUnavailable(Failure):
+    """The API answered, but NWS data could not be verified."""
+
+
+def retry(operation):
+    for attempt in range(3):
+        try:
+            result = operation()
+            status, _ = result
+            if attempt == 2 or (status != 429 and not 500 <= status < 600):
+                return result
+        except (OSError, HTTPException, WeatherUnavailable):
+            if attempt == 2:
+                raise
+        time.sleep(3)
+
+
+def verify(endpoint, revision, request=None):
+    if request is None:
+        request = fetch
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise Failure("Invalid release revision")
+    # Reserve time for MCP and weather retries within the 13-minute workflow.
+    deadline = time.monotonic() + 450
     for attempt in range(ATTEMPTS):
         try:
             status, health = request(endpoint + "/healthz")
@@ -77,33 +98,53 @@ def verify(endpoint, revision, request=fetch):
                     break
         except (OSError, HTTPException):
             pass
-        if attempt == ATTEMPTS - 1:
+        if attempt == ATTEMPTS - 1 or time.monotonic() + 30 >= deadline:
             raise Failure("HTTPS readiness or release revision mismatch after propagation window")
         time.sleep(30)
 
     smoke = Smoke(None, None)
     headers, init = smoke.mcp_setup()
-    status, reply = request(endpoint + "/mcp", init, headers)
+    status, reply = retry(lambda: request(endpoint + "/mcp", init, headers))
     if status != 200 or reply.get("result", {}).get("capabilities", {}).get("tools") is None:
         raise Failure("MCP initialization failed")
-    status, reply = request(endpoint + "/mcp", smoke.rpc("tools/list", id=2), headers)
+    status, reply = retry(lambda: request(endpoint + "/mcp", smoke.rpc("tools/list", id=2), headers))
     tools = reply.get("result", {}).get("tools", [])
     if status != 200 or len(tools) != len(TOOLS) or {tool["name"] for tool in tools} != TOOLS:
         raise Failure("MCP discovery did not return the four expected tools")
 
+    status, _ = retry(lambda: check_weather(endpoint, request))
+    if status != 200:
+        raise Failure("Weather request failed")
+
+
+def check_weather(endpoint, request):
     status, body = request(endpoint + "/v1/weather?city=Seattle%2C%20WA")
     if status != 200:
-        if any(e.get("code") in ("UPSTREAM_UNAVAILABLE", "UPSTREAM_TIMEOUT") for e in body.get("errors", [])):
-            raise Failure("Weather upstream unavailable or timed out")
-        raise Failure("Weather request failed")
+        upstream = {502: "UPSTREAM_UNAVAILABLE", 504: "UPSTREAM_TIMEOUT"}
+        errors = body.get("errors")
+        if status in upstream and isinstance(errors, list) and errors and all(
+                e.get("code") == upstream[status] for e in errors):
+            raise WeatherUnavailable("Weather upstream unavailable or timed out")
+        return status, body
     data = body.get("data", {})
-    current = data.get("current") or {}
-    if (data.get("location", {}).get("name") != "Seattle, WA" or not data.get("forecast")
-            or not current.get("observedAt") or not current.get("station")
-            or (current.get("temperature") or {}).get("value") is None):
-        raise Failure("Seattle observation or forecast missing")
-    if current.get("stale") is not False or data.get("alertsStatus") != "checked":
-        raise Failure("Seattle observation stale or alert check unavailable")
+    if (data.get("location", {}).get("name") != "Seattle, WA"
+            or not isinstance(data.get("forecast"), list) or not data["forecast"]):
+        raise Failure("Seattle location or forecast missing")
+    if data.get("alertsStatus") not in ("checked", "unavailable"):
+        raise Failure("Malformed alert status")
+    current = data["current"]
+    if current is None:
+        raise WeatherUnavailable("Seattle observation unavailable")
+    if (not current.get("observedAt") or not current.get("station")
+            or not isinstance(current.get("stale"), bool)):
+        raise Failure("Seattle observation malformed")
+    if current["temperature"] is None or current["temperature"]["value"] is None:
+        raise WeatherUnavailable("Seattle temperature unavailable")
+    if type(current["temperature"]["value"]) not in (float, int):
+        raise Failure("Malformed temperature")
+    if current["stale"] or data["alertsStatus"] == "unavailable":
+        raise WeatherUnavailable("Seattle observation stale or alert check unavailable")
+    return status, body
 
 
 def run():
@@ -115,7 +156,12 @@ def run():
         summary("Guard stop preserved. Public checks skipped. Service is not verified live.")
     elif state == "running":
         revision = os.environ["RELEASE_REVISION"]
-        verify(origin(os.environ["ENDPOINT"]), revision)
+        try:
+            verify(origin(os.environ["ENDPOINT"]), revision)
+        except WeatherUnavailable as error:
+            summary(f"::warning::Weather verification FAILED after three attempts: {error}. "
+                    f"Revision `{revision}` and MCP passed. Check NWS before rollback.")
+            return
         summary(f"Guard running. HTTPS, health, revision `{revision}`, four MCP tools and Seattle weather passed.")
     else:
         raise Failure("Missing guard outcome")

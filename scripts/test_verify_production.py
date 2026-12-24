@@ -51,13 +51,79 @@ class ProductionTests(unittest.TestCase):
         with self.assertRaisesRegex(gate.Failure, "discovery"):
             self.verify()
 
-    def test_null_observation_is_not_a_passing_lookup(self):
+    @patch("time.sleep")
+    def test_mcp_transient_failures_retry(self, sleep):
+        self.responses[2:2] = [(503, {}), OSError()]
+        self.responses[5:5] = [(429, {})]
+        self.responses[-1:-1] = [(503, {})]
+        self.verify()
+        self.assertEqual(sleep.call_count, 4)
+
+    @patch("time.sleep")
+    def test_persistent_mcp_failure_blocks(self, sleep):
+        self.responses[2:] = [(503, {})] * 3
+        with self.assertRaisesRegex(gate.Failure, "initialization"):
+            self.verify()
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch("time.sleep")
+    @patch.dict(os.environ, {"GUARD_STATE": "running", "ENDPOINT": ENDPOINT,
+                             "RELEASE_REVISION": REVISION})
+    def test_weather_failure_is_visible_without_blocking_rollback(self, sleep):
+        for changes in ({"stale": True}, {"temperature": {"value": None}}, {"alertsStatus": "unavailable"},
+                        {"outage": True}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                data = self.responses[-1][1]["data"]
+                if "outage" in changes:
+                    self.responses[-1] = (502, {"errors": [{"code": "UPSTREAM_UNAVAILABLE"}]})
+                elif "alertsStatus" in changes:
+                    data.update(changes)
+                else:
+                    data["current"].update(changes)
+                self.responses.extend([self.responses[-1]] * 2)
+                with patch.object(gate, "fetch", side_effect=self.responses) as fetch, redirect_stdout(StringIO()) as log:
+                    gate.run()
+                self.assertEqual(fetch.call_count, 7)
+                self.assertIn("Weather verification FAILED", log.getvalue())
+                self.assertNotIn("weather passed", log.getvalue())
+
+    @patch("time.sleep")
+    def test_service_failure_still_blocks_release(self, sleep):
+        self.responses[-1:] = [(503, {"errors": [{"code": "BUSY"}]})] * 3
+        with self.assertRaisesRegex(gate.Failure, "Weather request failed"):
+            self.verify()
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_bad_freshness_blocks_even_with_unavailable_alerts(self):
+        data = self.responses[-1][1]["data"]
+        data["current"]["stale"] = "false"
+        data["alertsStatus"] = "unavailable"
+        with self.assertRaisesRegex(gate.Failure, "malformed"):
+            self.verify()
+
+    def test_release_jobs_share_one_checkout_pin(self):
+        workflow = (gate.Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text()
+        pins = {line.split("@")[1].split()[0] for line in workflow.splitlines()
+                if "uses: actions/checkout@" in line}
+        self.assertEqual(len(pins), 1)
+
+    def test_wrong_location_blocks_release(self):
+        self.responses[-1][1]["data"]["location"]["name"] = "Other"
+        with self.assertRaisesRegex(gate.Failure, "location"):
+            self.verify()
+
+    @patch("time.sleep")
+    def test_null_observation_is_not_a_passing_lookup(self, sleep):
         self.responses[-1][1]["data"]["current"] = None
+        self.responses.extend([self.responses[-1]] * 2)
         with self.assertRaisesRegex(gate.Failure, "observation"):
             self.verify()
 
-    def test_nws_outage_fails_without_echoing_response(self):
+    @patch("time.sleep")
+    def test_nws_outage_fails_without_echoing_response(self, sleep):
         self.responses[-1] = (502, {"errors": [{"code": "UPSTREAM_UNAVAILABLE", "detail": "private"}]})
+        self.responses.extend([self.responses[-1]] * 2)
         with self.assertRaisesRegex(gate.Failure, "upstream") as failure:
             self.verify()
         self.assertNotIn("private", str(failure.exception))
@@ -98,8 +164,10 @@ class ProductionTests(unittest.TestCase):
         verify.assert_not_called()
         self.assertIn("skipped", summary.call_args.args[0])
 
-    def test_degraded_weather_is_visible(self):
+    @patch("time.sleep")
+    def test_degraded_weather_is_visible(self, sleep):
         self.responses[-1][1]["data"]["alertsStatus"] = "unavailable"
+        self.responses.extend([self.responses[-1]] * 2)
         with self.assertRaisesRegex(gate.Failure, "alert"):
             self.verify()
 
