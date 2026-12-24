@@ -117,6 +117,28 @@ pins every third-party action to a full commit, checks the returned AWS account
 ID, and obtains credentials only after the GitHub artifact archive and release
 manifest have been verified.
 
+After deployment, the runner checks the guard's resume response and passes
+only the HTTPS origin and guard disposition to a separate read-only job.
+A preserved stop skips public requests and appears explicitly in the summary.
+If deployment loses resume authority during the update, the deploy job
+fails and leaves the guard stopped. Investigate the guard before resuming.
+A requested resume without evidence of a running guard and enabled CloudFront
+fails the job. The public job waits for HTTPS health and the selected artifact
+revision (including rollbacks), making up to 13 attempts with 30-second
+pauses and reserving time for the remaining checks. MCP initialization,
+tool discovery and Seattle weather each get up to three attempts for
+transport errors, HTTP 429 or server errors. An incorrect revision, wrong
+tool set, malformed response or persistent service failure blocks release.
+Missing or stale observations, null temperature, empty hourly forecasts,
+unavailable alerts and structured upstream failures (502 or 504) also get
+three attempts. If still unavailable, the job reports failed weather
+verification as a warning in the summary and keeps the artifact eligible
+for rollback. Investigate the weather failure before using the artifact.
+The FREE plan has a 30-second origin timeout, shorter than the 45-second
+lookup deadline. A persistent CloudFront timeout without a structured
+API error blocks release because the verifier cannot identify the cause.
+Verification never changes the guard or automatically retries a deployment.
+
 For rollback, manually dispatch the workflow on `main` with the numeric run ID
 of an earlier successful release workflow. The resolver accepts only an
 unexpired artifact from a successful `main` run of this workflow in this

@@ -96,7 +96,7 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_deployment(self, resume_results, extra_args=(), previous_email='', stop_result=None, throttles=0,
-                       owner_configured='true', stop_results=None, simulation=None):
+                       owner_configured='true', stop_results=None, simulation=None, stack_role=None):
         driver = self.directory / 'infra/aws/deploy.py'
         driver.parent.mkdir(parents=True, exist_ok=True)
         (driver.parent / 'terraform').mkdir(exist_ok=True)
@@ -126,6 +126,8 @@ class ReleaseVerificationTests(unittest.TestCase):
                             {'OutputKey': 'OwnerNotificationConfigured', 'OutputValue': owner_configured},
                             {'OutputKey': 'DistributionId', 'OutputValue': 'EEXAMPLE'}],
                             'Parameters': [{'ParameterKey': 'OwnerNotificationEmail', 'ParameterValue': previous_email}]}]}
+                        if stack_role:
+                            value['Stacks'][0]['RoleARN'] = stack_role
                 elif command[1:3] == ['sts', 'get-caller-identity']:
                     value = {'Arn': 'arn:aws:sts::123456789012:assumed-role/deploy/release'}
                 elif command[1:3] == ['cloudformation', 'list-stack-resources']:
@@ -158,6 +160,8 @@ class ReleaseVerificationTests(unittest.TestCase):
                               'MissingContextValues': row.get('MissingContextValues', [])}
                              for row in rows if row['EvalActionName'] == action]}
                         for action in command[start:end]]}
+                    if simulation == 'flat':
+                        value = {'EvaluationResults': rows}
                 elif command[1:3] == ['lambda', 'invoke']:
                     if remaining_throttles:
                         remaining_throttles -= 1
@@ -186,6 +190,42 @@ class ReleaseVerificationTests(unittest.TestCase):
             runpy.run_path(str(driver), run_name='__main__')
         settings = (driver.parent / 'terraform/deployment.auto.tfvars').read_text()
         return actions, calls, sleep.call_args_list, settings
+
+    def test_preflight_uses_exact_execution_principal(self):
+        deploy = 'arn:aws:iam::123456789012:role/github/deploy'
+        execution = 'arn:aws:iam::123456789012:role/cfn/execute'
+        with mock.patch.dict(os.environ, {'DEPLOY_ROLE_ARN': deploy}):
+            for stack_role in (None, execution):
+                with self.subTest(stack_role=stack_role):
+                    _, calls, _, _ = self.run_deployment([{'stopped': False}], stack_role=stack_role)
+                    check = next(c for c in calls if c[1:3] == ['iam', 'simulate-principal-policy'])
+                    self.assertEqual(check[check.index('--policy-source-arn') + 1], stack_role or deploy)
+
+    def test_mismatched_principal_blocks_before_side_effects(self):
+        with mock.patch.dict(os.environ, {'DEPLOY_ROLE_ARN': 'arn:aws:iam::123456789012:role/wrong'}):
+            with self.assertRaisesRegex(SystemExit, 'Alarm IAM preflight'):
+                self.run_deployment([])
+        self.assertFalse(any(c[0] == 'terraform' or c[1] in ('lambda', 'iam')
+                             for c in self.deployment_calls))
+
+    def test_flat_simulation_results_allow_deployment(self):
+        actions, _, _, _ = self.run_deployment([{'stopped': False}], simulation='flat')
+        self.assertEqual(actions, ['stop', 'stop', 'resume'])
+
+    def test_explicit_resume_does_not_override_a_new_stop(self):
+        with self.assertRaisesRegex(RuntimeError, 'revoked'):
+            self.run_deployment([], extra_args=('--resume-stopped',), stop_results=[
+                {'stopped': True, 'resumeAllowed': True}, {'stopped': True, 'resumeAllowed': False}])
+        self.assertEqual(sum(c[1:3] == ['lambda', 'invoke'] for c in self.deployment_calls), 2)
+
+    def test_lost_resume_authority_after_apply_fails_without_resume(self):
+        with self.assertRaisesRegex(RuntimeError, 'revoked'):
+            self.run_deployment([], stop_results=[
+                {'stopped': True, 'resumeAllowed': True},
+                {'stopped': True, 'resumeAllowed': False}])
+        actions = [json.loads(c[c.index('--payload') + 1])['action']
+                   for c in self.deployment_calls if c[1:3] == ['lambda', 'invoke']]
+        self.assertEqual(actions, ['stop', 'stop'])
 
     def test_alarm_permissions_checked_before_any_stop_or_terraform(self):
         for problem in ('cloudwatch:PutMetricAlarm', 'cloudwatch:DeleteAlarms',
