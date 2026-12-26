@@ -139,6 +139,72 @@ test('keyboard city choices resolve ambiguity and metric selection', async ({ pa
     await expect(page.locator('#proseUnits')).toBeVisible();
 });
 
+test('city search keeps keyboard focus and Escape cancels delayed choices', async ({ page }) => {
+    let releaseSlowCities;
+    let slowCitiesSeen;
+    const slowCities = new Promise((resolve) => {
+        releaseSlowCities = resolve;
+    });
+    const slowRequest = new Promise((resolve) => {
+        slowCitiesSeen = resolve;
+    });
+    let releaseWeather;
+    let weatherSeen;
+    const heldWeather = new Promise((resolve) => {
+        releaseWeather = resolve;
+    });
+    const weatherRequest = new Promise((resolve) => {
+        weatherSeen = resolve;
+    });
+    await page.route('**/v1/cities?**', async (route) => {
+        const query = new URL(route.request().url()).searchParams.get('q');
+        if (query === 'Slowville') {
+            slowCitiesSeen();
+            await slowCities;
+            return reply(route, [{ ...city, id: 44, name: 'Slowville' }]).catch(() => {});
+        }
+        return reply(route, [{ ...city, id: 45, name: 'Keyboard City' }]);
+    });
+    await page.route('**/v1/weather?**', async (route) => {
+        weatherSeen();
+        await heldWeather;
+        return reply(route, report());
+    });
+    await page.goto('/');
+
+    const cityInput = page.locator('#city');
+    await expect(cityInput).toBeVisible();
+    expect(await cityInput.getAttribute('aria-expanded')).toBeNull();
+
+    await cityInput.fill('Slowville');
+    await page.clock.runFor(250);
+    await slowRequest;
+    await cityInput.press('Escape');
+    await expect(page.locator('#suggestions')).toBeHidden();
+    await expect(cityInput).toBeFocused();
+    releaseSlowCities();
+    await expect(page.getByRole('button', { name: /Slowville/ })).toBeHidden();
+    await expect(page.locator('#suggestions')).toBeHidden();
+    expect(await cityInput.getAttribute('aria-expanded')).toBeNull();
+
+    await cityInput.fill('Keyboard City');
+    await page.clock.runFor(250);
+    const suggestions = page.getByRole('group', { name: 'Matching cities' });
+    await expect(suggestions).toBeVisible();
+    const choice = page.getByRole('button', { name: /Keyboard City/ });
+    await expect(choice).toBeVisible();
+    await cityInput.press('ArrowDown');
+    await expect(choice).toBeFocused();
+    await page.keyboard.press('Enter');
+    await weatherRequest;
+    await expect(page.locator('#suggestions')).toBeHidden();
+    await expect(cityInput).toBeFocused();
+    expect(await cityInput.getAttribute('aria-expanded')).toBeNull();
+
+    releaseWeather();
+    await expect(page.locator('#weather')).toBeVisible();
+});
+
 test('overlapping canceled requests preserve the newest result', async ({ page }) => {
     let handled;
     const oldHandled = new Promise((resolve) => {

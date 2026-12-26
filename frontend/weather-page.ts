@@ -120,9 +120,10 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             const button = el('button', null, `${city.name}, ${city.state}`);
             button.type = 'button';
             button.append(el('span', null, `${city.stateName} · ${city.country}`));
-            button.addEventListener('click', () => {
+            button.addEventListener('click', (event) => {
                 selected = city;
                 cityInput.value = `${city.name}, ${city.state}`;
+                if (event.detail === 0) cityInput.focus();
                 cancelSearch();
                 closeChoices();
                 void load({ cityId: city.id });
@@ -130,11 +131,9 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             $('suggestions').append(button);
         }
         $('suggestions').hidden = !cities.length;
-        cityInput.setAttribute('aria-expanded', String(Boolean(cities.length)));
     }
     function closeChoices() {
         $('suggestions').hidden = true;
-        cityInput.setAttribute('aria-expanded', 'false');
     }
     function cancelSearch() {
         clearTimeout(timer);
@@ -161,7 +160,10 @@ export function mountWeatherPage(environment: PageEnvironment): void {
         }, 200);
     });
     cityInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') closeChoices();
+        if (event.key === 'Escape') {
+            cancelSearch();
+            closeChoices();
+        }
         if (event.key === 'ArrowDown' && !$('suggestions').hidden) {
             event.preventDefault();
             $('suggestions').querySelector('button')?.focus();
@@ -177,6 +179,7 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             ]?.focus();
         }
         if (event.key === 'Escape') {
+            cancelSearch();
             closeChoices();
             cityInput.focus();
         }

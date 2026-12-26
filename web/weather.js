@@ -635,9 +635,10 @@ SOFTWARE.
         const button2 = el("button", null, `${city.name}, ${city.state}`);
         button2.type = "button";
         button2.append(el("span", null, `${city.stateName} \xB7 ${city.country}`));
-        button2.addEventListener("click", () => {
+        button2.addEventListener("click", (event) => {
           selected = city;
           cityInput.value = `${city.name}, ${city.state}`;
+          if (event.detail === 0) cityInput.focus();
           cancelSearch();
           closeChoices();
           void load({ cityId: city.id });
@@ -645,11 +646,9 @@ SOFTWARE.
         $("suggestions").append(button2);
       }
       $("suggestions").hidden = !cities.length;
-      cityInput.setAttribute("aria-expanded", String(Boolean(cities.length)));
     }
     function closeChoices() {
       $("suggestions").hidden = true;
-      cityInput.setAttribute("aria-expanded", "false");
     }
     function cancelSearch() {
       clearTimeout(timer);
@@ -676,7 +675,10 @@ SOFTWARE.
       }, 200);
     });
     cityInput.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeChoices();
+      if (event.key === "Escape") {
+        cancelSearch();
+        closeChoices();
+      }
       if (event.key === "ArrowDown" && !$("suggestions").hidden) {
         event.preventDefault();
         $("suggestions").querySelector("button")?.focus();
@@ -690,6 +692,7 @@ SOFTWARE.
         buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
       }
       if (event.key === "Escape") {
+        cancelSearch();
         closeChoices();
         cityInput.focus();
       }
