@@ -4,18 +4,11 @@ Weather Bridge exposes three unauthenticated operator endpoints. They do not con
 
 - `GET /healthz` is process liveness only. It stays healthy when NWS is unavailable.
 - `GET /version` returns the package version and embedded source revision as JSON.
-- `GET /metrics` returns request counts, response times and other service metrics as plain text.
+- `GET /metrics` returns [service metrics](#service-metrics) as plain text.
 
 All three responses use `Cache-Control: no-store`.
 
-[Prometheus](https://prometheus.io/docs/introduction/overview/) is an open-source monitoring tool.
-It can read `/metrics` at regular intervals so you can see, for example, whether requests are
-getting slower. You can also open `/metrics` in a browser without installing Prometheus.
-Public deployments should let their monitoring system reach this endpoint.
-
-The endpoint reports only aggregate process counters, fixed-bucket latency histograms and
-build identity. Label values come from fixed sets. Caller locations, coordinates, paths,
-queries, headers and other input never become labels.
+## Request logs and build identity
 
 Every HTTP response carries `X-Request-ID`, including routing and middleware errors. A caller
 may supply a correlation ID containing 1–128 ASCII letters, digits, `-`, `_`, or `.`. Other
@@ -38,7 +31,27 @@ explicit value `unknown`. The value is compiled into the binary and appears in `
 `/version`, the startup log, and `weather_bridge_build_info`; the library never reads it from
 the runtime environment.
 
-The bounded metrics are:
+## Service metrics
+
+[Prometheus](https://prometheus.io/docs/introduction/overview/) is an open-source monitoring tool.
+It reads `/metrics` at regular intervals and stores the results so you can track changes in
+request volume, response times and errors. On public deployments, make sure your monitoring
+system can reach this endpoint.
+
+You can also open `/metrics` in a browser without installing Prometheus. Here's how to read
+one example from the response.
+
+```text
+weather_bridge_http_requests_total{route="weather",status_class="2xx"} 4
+```
+
+The `4` counts successful responses to `/v1/weather` since this server process started.
+The labels in braces identify the route (`route="weather"`) and the range of HTTP status
+codes (`status_class="2xx"` means 200 through 299).
+
+The endpoint reports only aggregate process counters, fixed-bucket latency histograms and
+build identity. Label values come from fixed sets. Caller locations, coordinates, paths,
+queries, headers and other input never become labels.
 
 | Metric | Meaning |
 | --- | --- |
