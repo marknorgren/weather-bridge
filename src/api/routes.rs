@@ -149,7 +149,17 @@ pub(super) fn rest_router() -> (Router<Arc<Weather>>, aide::openapi::OpenApi) {
             op
         }))
         .api_route("/metrics", get_with(metrics, |op| {
-            let mut op = op.id("getMetrics").summary("Bounded Prometheus operational metrics with fixed labels");
+            let mut op = op.id("getMetrics")
+                .summary("Request counts and response times")
+                .description(r#"Prometheus is an open-source monitoring tool. It can read this endpoint regularly to track how Weather Bridge performs over time. You can also read the plain text directly without installing Prometheus.
+
+For example, this line means the current server process has returned 4 successful responses to `/v1/weather` requests since it started.
+
+```text
+weather_bridge_http_requests_total{route="weather",status_class="2xx"} 4
+```
+
+The labels in braces group responses by route and HTTP status class. They use fixed values and never include your location or query."#);
             super::openapi::errors(op.inner_mut(), &[ErrorCode::Forbidden]);
             op
         }))

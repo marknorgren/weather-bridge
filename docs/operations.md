@@ -4,12 +4,18 @@ Weather Bridge exposes three unauthenticated operator endpoints. They do not con
 
 - `GET /healthz` is process liveness only. It stays healthy when NWS is unavailable.
 - `GET /version` returns the package version and embedded source revision as JSON.
-- `GET /metrics` returns Prometheus text metrics. All labels come from fixed sets; caller
-  locations, coordinates, paths, queries, headers, and other input never become labels.
+- `GET /metrics` returns request counts, response times and other service metrics as plain text.
 
-All three responses use `Cache-Control: no-store`. Public deployments should let their
-monitoring system reach `/metrics`; the endpoint contains only aggregate process counters,
-fixed-bucket latency histograms, and build identity.
+All three responses use `Cache-Control: no-store`.
+
+[Prometheus](https://prometheus.io/docs/introduction/overview/) is an open-source monitoring tool.
+It can read `/metrics` at regular intervals so you can see, for example, whether requests are
+getting slower. You can also open `/metrics` in a browser without installing Prometheus.
+Public deployments should let their monitoring system reach this endpoint.
+
+The endpoint reports only aggregate process counters, fixed-bucket latency histograms and
+build identity. Label values come from fixed sets. Caller locations, coordinates, paths,
+queries, headers and other input never become labels.
 
 Every HTTP response carries `X-Request-ID`, including routing and middleware errors. A caller
 may supply a correlation ID containing 1–128 ASCII letters, digits, `-`, `_`, or `.`. Other
