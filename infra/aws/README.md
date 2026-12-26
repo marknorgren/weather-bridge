@@ -96,8 +96,8 @@ Bootstrap the deployment separately from the workflow:
    restriction.
 4. Configure these non-secret `weather-demo` environment variables: `AWS_ROLE_ARN`,
    `AWS_ACCOUNT_ID`, `AWS_REGION` (normally `us-east-1`), and `NWS_CONTACT`.
-   Optional variables are `OWNER_NOTIFICATION_EMAIL` (private owner email; confirm its SNS subscription), `RESERVED_CONCURRENCY` (1-10), `CLOUDFRONT_PLAN`
-   (`PAY_AS_YOU_GO` or `FREE`), and `CUSTOM_DOMAIN`.
+   Optional variables are `RESERVED_CONCURRENCY` (1-10), `CLOUDFRONT_PLAN`
+   (`PAY_AS_YOU_GO` or `FREE`), and `CUSTOM_DOMAIN`. To receive owner notices, set the optional environment secret `OWNER_NOTIFICATION_EMAIL` (private owner email; confirm its SNS subscription). Do not store it as a variable.
 5. Run the workflow once with deployment disabled and inspect its checks and
    uploaded manifest. Create the repository Actions variable
    `AWS_DEPLOY_ENABLED=true` only after the role,

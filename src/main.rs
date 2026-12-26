@@ -99,12 +99,31 @@ fn init_tracing() {
     }
 }
 
+/// Serve MCP on stdio until the client closes stdin or a shutdown signal arrives. EOF
+/// returns normally once pending responses are written. A signal exits the process here:
+/// Tokio reads stdin on a blocking thread that cannot be cancelled, so dropping the runtime
+/// would wait for the client to close stdin.
 async fn serve_mcp(weather: impl FnOnce() -> anyhow::Result<Arc<Weather>>) -> anyhow::Result<()> {
     let running = WeatherMcp::new(weather()?)
         .serve(rmcp::transport::stdio())
         .await?;
-    tokio::select! {result=running.waiting()=>{result?;},()=shutdown()=>{}}
-    Ok(())
+    let stop = running.cancellation_token();
+    let mut serving = std::pin::pin!(running.waiting());
+    tokio::select! {
+        result = &mut serving => {
+            result?;
+            Ok(())
+        }
+        () = shutdown() => {
+            // DRAIN is only an outer cap, so a client that stopped reading cannot block exit.
+            // It does not guarantee that long: rmcp may cancel in-flight handlers sooner.
+            stop.cancel();
+            if tokio::time::timeout(DRAIN, serving).await.is_err() {
+                tracing::warn!("Shutdown drain timed out; closing the MCP connection");
+            }
+            std::process::exit(0)
+        }
+    }
 }
 
 /// Startup and runtime failures of the long-running commands exit 1.

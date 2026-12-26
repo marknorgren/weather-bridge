@@ -50,7 +50,7 @@ pub struct Attribution {
     pub license: Option<String>,
 }
 
-/// Up to ten city search matches, ordered by population.
+/// Up to ten city search matches: exact matches first, then by population (largest first), then by ID.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(transparent)]
 pub struct Cities(#[schemars(length(max = 10))] pub Vec<crate::cities::City>);
@@ -242,6 +242,10 @@ impl From<HourlyAlertsStatus> for AlertsStatus {
 /// response partial; informational notes do not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
+    /// Unusable daily periods were left out; the usable ones are returned.
+    ForecastIncomplete,
+    /// Unusable hourly periods were left out; the usable ones are returned.
+    HourlyIncomplete,
     HourlyUnavailable,
     AlertsUnavailable,
     StationsUnavailable,
@@ -252,6 +256,12 @@ pub enum Warning {
 impl Warning {
     pub fn message(self) -> &'static str {
         match self {
+            Self::ForecastIncomplete => {
+                "Some daily forecast periods were unusable and are left out. Check each period's name and time; the first one listed may not be the current one."
+            }
+            Self::HourlyIncomplete => {
+                "Some hourly forecast periods were unusable and are left out. Check each start time; hours may be missing."
+            }
             Self::HourlyUnavailable => "Hourly forecast is temporarily unavailable.",
             Self::AlertsUnavailable => {
                 "Alerts could not be checked. This does not mean there are no alerts."
@@ -265,7 +275,8 @@ impl Warning {
             }
         }
     }
-    /// True when a source failed or returned nothing usable, so the response is partial.
+    /// True when a source failed or lost some or all of its data, so the response is
+    /// partial.
     pub fn is_partial(self) -> bool {
         !matches!(self, Self::AlertsNotChecked)
     }
@@ -360,14 +371,14 @@ pub struct AlertSources {
 pub struct WeatherReport {
     pub location: Location,
     pub units: Units,
-    /// Official forecast text for the first period.
-    #[schemars(extend("description" = "Official forecast text for the first period."))]
+    /// Official forecast text for the first period in `forecast`.
+    #[schemars(extend("description" = "Official forecast text for forecast[0], which names the time it covers. When unusable periods were left out (see warnings), that may not be the current period."))]
     pub summary: String,
     #[schemars(extend("description" = "Station observation or null; never a forecast."))]
     pub current: Option<Observation>,
-    #[schemars(extend("maxItems" = 14))]
+    #[schemars(extend("maxItems" = 14, "description" = "The first usable daily periods, each with a name or a start time. Unusable ones are left out with a warning."))]
     pub forecast: Vec<Period>,
-    #[schemars(extend("maxItems" = 24, "description" = "Empty when the hourly forecast failed (see warnings)."))]
+    #[schemars(extend("maxItems" = 24, "description" = "The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing. Empty when the hourly forecast failed (see warnings)."))]
     pub hourly: Vec<Period>,
     pub alerts: Vec<Alert>,
     #[schemars(extend("description" = "See AlertsStatus. unavailable means alerts could not be checked."))]
@@ -388,7 +399,7 @@ pub struct WeatherReport {
 pub struct HourlyForecast {
     pub location: Location,
     pub units: Units,
-    #[schemars(extend("maxItems" = 24))]
+    #[schemars(extend("maxItems" = 24, "description" = "The first usable hours, each with a start time. Unusable ones are left out with a warning, so hours may be missing."))]
     pub hourly: Vec<Period>,
     #[schemars(extend("description" = "This endpoint does not check alerts; use /v1/alerts."))]
     pub alerts_status: HourlyAlertsStatus,

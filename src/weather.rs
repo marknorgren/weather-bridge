@@ -20,10 +20,10 @@ use crate::{
     },
 };
 use chrono::Utc;
-use normalize::{alert_list, issued_source, nearest_stations, observation, periods};
+use normalize::{alert_list, issued_source, nearest_stations, observation, periods, summary};
 use nws::{
     UpstreamPath,
-    documents::{AlertFeature, Alerts, Forecast, PointsProperties, Stations},
+    documents::{self, AlertFeature, Alerts, DailyForecast, PointsProperties, Stations},
     required,
 };
 use std::{sync::Arc, time::Duration};
@@ -37,7 +37,7 @@ const MAX_LOOKUPS_IN_FLIGHT: usize = 8;
 /// Deadline for one whole weather lookup, across all its upstream requests.
 pub(crate) const LOOKUP_DEADLINE: Duration = Duration::from_secs(45);
 
-/// Time allowed for the whole observation search, across all stations tried. Observations
+/// Time allowed for the whole observation search, shared by the stations tried. Observations
 /// are optional, so when it runs out the report keeps the best observation found so far, or
 /// none with [`Warning::NoObservation`], rather than missing [`LOOKUP_DEADLINE`].
 const OBSERVATION_BUDGET: Duration = nws::UPSTREAM_REQUEST_TIMEOUT;
@@ -173,10 +173,14 @@ impl Weather {
         let hourly_link = grid.hourly();
         let stations_link = grid.stations();
         let (forecast, hourly, stations) = tokio::join!(
-            self.nws.fetch::<Forecast>(forecast_link.path()),
+            self.nws.fetch::<DailyForecast>(forecast_link.path()),
             async {
                 match &hourly_link {
-                    Ok(link) => self.nws.fetch::<Forecast>(link.path()).await,
+                    Ok(link) => {
+                        self.nws
+                            .fetch::<documents::HourlyForecast>(link.path())
+                            .await
+                    }
                     Err(error) => Err(error.clone()),
                 }
             },
@@ -188,8 +192,16 @@ impl Weather {
             }
         );
         let forecast = forecast?;
+        let daily = forecast.usable();
         let mut warnings = Vec::new();
+        if daily.skipped {
+            warnings.push(Warning::ForecastIncomplete);
+        }
         let hourly = partial(hourly, Warning::HourlyUnavailable, &mut warnings);
+        let hours = hourly.as_ref().map(documents::HourlyForecast::usable);
+        if hours.as_ref().is_some_and(|hours| hours.skipped) {
+            warnings.push(Warning::HourlyIncomplete);
+        }
         let alerts = partial(alerts, Warning::AlertsUnavailable, &mut warnings);
         let stations = partial(stations, Warning::StationsUnavailable, &mut warnings);
         let observation = match &stations {
@@ -199,35 +211,22 @@ impl Weather {
         if observation.is_none() {
             warnings.push(Warning::NoObservation);
         }
-        let daily = required(
-            periods(&forecast, 14, units),
-            forecast_link.path().as_str(),
-            "periods",
-        )?;
-        let hours = hourly
-            .as_ref()
-            .and_then(|hourly| periods(hourly, 24, units))
-            .unwrap_or_default();
-        let summary = daily
-            .first()
-            .and_then(|p| p.detail.as_deref())
-            .unwrap_or("Forecast details unavailable.")
-            .to_owned();
+        let daily = periods(&daily, units);
         Ok(WeatherReport {
             location,
             units,
-            summary,
+            summary: summary(&daily),
             current: observation,
             forecast: daily,
-            hourly: hours,
+            hourly: hours.map_or_else(Vec::new, |hours| periods(&hours, units)),
             alerts: alert_list(alerts.as_deref().unwrap_or_default()),
             alerts_status: alerts_status(&alerts),
             warnings,
             sources: ReportSources {
-                forecast: issued_source(forecast_link.url().to_owned(), Some(&forecast)),
-                hourly: hourly_link
-                    .ok()
-                    .map(|link| issued_source(link.url().to_owned(), hourly.as_ref())),
+                forecast: issued_source(forecast_link.url().to_owned(), Some(&forecast.0)),
+                hourly: hourly_link.ok().map(|link| {
+                    issued_source(link.url().to_owned(), hourly.as_ref().map(|h| &h.0))
+                }),
                 alerts: self.query_source(&alerts_path),
             },
             assembled_at: Utc::now().to_rfc3339(),
@@ -242,21 +241,24 @@ impl Weather {
         let grid = self.nws.point(location.grid_lookup_point).await?;
         name_from_point(&mut location, &grid.properties);
         let hourly_link = grid.hourly()?;
-        let hourly = self.nws.fetch::<Forecast>(hourly_link.path()).await?;
-        let hours = required(
-            periods(&hourly, 24, units),
-            hourly_link.path().as_str(),
-            "periods",
-        )?;
+        let hourly = self
+            .nws
+            .fetch::<documents::HourlyForecast>(hourly_link.path())
+            .await?;
+        let hours = hourly.usable();
+        let mut warnings = vec![Warning::AlertsNotChecked];
+        if hours.skipped {
+            warnings.push(Warning::HourlyIncomplete);
+        }
         Ok(HourlyForecast {
             location,
             units,
-            hourly: hours,
+            hourly: periods(&hours, units),
             alerts_status: HourlyAlertsStatus::NotChecked,
             sources: HourlySources {
-                hourly: issued_source(hourly_link.url().to_owned(), Some(&hourly)),
+                hourly: issued_source(hourly_link.url().to_owned(), Some(&hourly.0)),
             },
-            warnings: vec![Warning::AlertsNotChecked],
+            warnings,
             assembled_at: Utc::now().to_rfc3339(),
             cache_max_age_seconds: CACHE_SECONDS,
         })
@@ -292,9 +294,11 @@ impl Weather {
             cache_max_age_seconds: CACHE_SECONDS,
         })
     }
-    /// The best latest observation from the nearest of up to three stations: the first
-    /// fresh one with a temperature, else the first stale one with a temperature, else an
-    /// observation without a temperature. The search stops at the first fresh one and at [`OBSERVATION_BUDGET`] with whatever it has found.
+    /// The best latest observation from up to three of the nearest stations, by
+    /// [`observation_rank`]; the nearest wins a tie. Stations are tried one at a time,
+    /// nearest first, until one has a fresh observation with a temperature. Each may take
+    /// an equal share of what is left of [`OBSERVATION_BUDGET`], so a hung station leaves
+    /// time for the rest and time a quick one does not use passes to them.
     async fn observation(
         &self,
         stations: &Stations,
@@ -303,10 +307,17 @@ impl Weather {
     ) -> Option<Observation> {
         let deadline = tokio::time::Instant::now() + OBSERVATION_BUDGET;
         let mut found = None;
-        for (km, id) in nearest_stations(stations, location.latitude, location.longitude) {
+        let nearest = nearest_stations(stations, location.latitude, location.longitude);
+        for (remaining, (km, id)) in (1..=nearest.len() as u32).rev().zip(nearest) {
             let path = UpstreamPath::observation(id);
-            // Once an observation is in hand, a farther station's failure leaves the
-            // report complete, so it must not make the report uncacheable.
+            let now = tokio::time::Instant::now();
+            let share = deadline.saturating_duration_since(now) / remaining;
+            // A timeout polls its future first, so even an empty share could start a request.
+            if share.is_zero() {
+                break;
+            }
+            // Once an observation is in hand, a farther station's failure or timeout leaves
+            // the report complete, so it must not make the report uncacheable.
             let fetch = async {
                 if found.is_some() {
                     self.nws.fetch_untracked_failure(&path).await
@@ -314,8 +325,11 @@ impl Weather {
                     self.nws.fetch(&path).await
                 }
             };
-            let Ok(fetched) = tokio::time::timeout_at(deadline, fetch).await else {
-                break;
+            let Ok(fetched) = tokio::time::timeout_at(now + share, fetch).await else {
+                if found.is_none() {
+                    nws::source_failed();
+                }
+                continue;
             };
             let Ok(latest) = fetched else {
                 continue;
@@ -325,18 +339,10 @@ impl Weather {
                 continue;
             };
             let rank = observation_rank(&current);
-            let fresh = rank == 2;
-            // A better observation replaces the kept one. Equal rank keeps the nearer
-            // station, except that a later observation without a temperature still
-            // replaces an earlier one without a temperature. It never replaces one with
-            // a temperature.
-            if found
-                .as_ref()
-                .is_none_or(|(best, _)| rank > *best || (rank == 0 && *best == 0))
-            {
+            if found.as_ref().is_none_or(|(best, _)| rank > *best) {
                 found = Some((rank, current));
             }
-            if fresh {
+            if rank == BEST_OBSERVATION_RANK {
                 break;
             }
         }
@@ -354,15 +360,13 @@ impl Weather {
         }
     }
 }
-/// 2 for a fresh observation with a temperature, 1 for a stale one with a temperature,
-/// 0 for one without a temperature.
-fn observation_rank(observation: &Observation) -> u8 {
-    match (observation.temperature.is_some(), observation.stale) {
-        (true, false) => 2,
-        (true, true) => 1,
-        (false, _) => 0,
-    }
+/// How useful an observation is: whether it has a temperature, then whether it is fresh.
+/// A stale temperature therefore beats a fresh observation without one.
+fn observation_rank(observation: &Observation) -> (bool, bool) {
+    (observation.temperature.is_some(), !observation.stale)
 }
+/// A fresh observation with a temperature; no other station can do better.
+const BEST_OBSERVATION_RANK: (bool, bool) = (true, true);
 /// The error for a lookup refused by admission control or upstream pacing.
 fn busy() -> Error {
     Error::new(

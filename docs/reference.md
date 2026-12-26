@@ -27,14 +27,14 @@ Any other combination is a usage error. `--units us|metric` picks units. `--json
 
 "Alerts could not be checked" means NWS failed. It never means there are no alerts.
 
-Errors print to stderr, or to stdout as JSON with `--json`. An ambiguous or unknown city lists numbered choices, such as `Franklin, TN (id 4623560)`. Rerun with `--city-id` or `"City, ST"`.
+Errors print to stderr, or to stdout as JSON with `--json`. An ambiguous or unknown city lists numbered choices, such as `Franklin, TN (id 4623560)`. Rerun with `--city-id` or `"City, ST"`. If the matches are in the same state, such as `Franklin, NC`, only `--city-id` works.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success |
 | 1 | Upstream or other failure (NWS unavailable, timeout, busy, internal error) |
 | 2 | Usage error, invalid input, unsupported location, city not found or ambiguous |
-| 3 | Output printed, but incomplete: alerts could not be checked or a source is missing |
+| 3 | Output printed, but incomplete: alerts could not be checked, or a source is missing or damaged |
 
 When a pipe reader closes stdout early, the CLI exits quietly and preserves the command's exit code. Other output failures exit 1.
 
@@ -73,15 +73,17 @@ Pass exactly one of `city`, `cityId`, or `lat` with `lon`.
 
 Success: `{ "data": ..., "meta": ... }`, with attribution in `meta`. Errors: `{ "errors": [{ "status", "code", "detail", "choices" }] }`.
 
-- `current` is a station observation or null. It is never a forecast. It includes `observedAt`, `ageSeconds`, `stale`, station distance and source URL. Observations older than two hours are marked stale. Missing values stay null.
-- `forecast` has up to 14 NWS periods; `hourly` has up to 24. Numeric temperature and wind fields use the selected units. NWS forecast text is kept word for word, so numbers inside it stay in NWS units.
+- `current` is a station observation or null. It is never a forecast. It includes `observedAt`, `ageSeconds`, `stale`, station distance and source URL. Observations older than two hours are marked stale. Missing values stay null. Up to three of the nearest stations are tried one at a time, nearest first, until one has a fresh observation with a temperature. Otherwise the best one found is used: a temperature counts first, then freshness, then distance.
+- `forecast` has up to 14 usable NWS periods; `hourly` has up to 24. A usable period has a temperature in °F or °C, or forecast text. A daily one also has a name or an RFC 3339 start time; an hourly one always has the start time. Unusable periods are skipped and later ones fill the list. A warning then says so, and the response is partial. Read each period's name and start time: with that warning, `forecast[0]` may not be the current period and hours may be missing. Periods that have already ended are not removed. A `startsAt` or `endsAt` that is not an RFC 3339 time is null. See [ADR-0010](../adrs/adr-0010-usable-forecast-periods.md).
+- `summary` is the official text of `forecast[0]`: its detailed text, or its short text when there is no detailed text.
+- Numeric temperature and wind fields use the selected units. NWS forecast text is kept word for word, so numbers inside it stay in NWS units.
 - `location.latitude` and `longitude` are the city center or your coordinates. `location.gridLookupPoint` is the point sent to the NWS `/points` grid lookup, rounded to two decimals (about 1 km) so nearby requests share it.
 - Alerts use four-decimal coordinate precision rather than the two-decimal forecast lookup point. Rounding can still shift a point near a warning boundary.
 - `alertsStatus: "unavailable"` means alerts could not be checked, including malformed collections or entries. With `alertsStatus: "checked"`, an empty alert list means none are active. With `alertsStatus: "unavailable"`, an empty list means the result is unknown. An NWS response without a `features` list also counts as a failed check. Original alert instructions are kept.
 - `assembledAt` is when the report was built, not when the data were observed. Forecast sources include their issue time when NWS provides one; observations include `observedAt`. Alert sources identify the query URL.
-- A missing or invalid hourly or station source leaves the rest of a weather report available with a warning. `sources.hourly` is null when NWS did not provide a safe hourly source URL.
+- A missing or invalid hourly or station source, or an hourly forecast with no usable period, leaves the rest of a weather report available with a warning. `sources.hourly` is null when NWS did not provide a safe hourly source URL.
 
-REST requests with bodies larger than 16 KiB return 413 `REQUEST_TOO_LARGE`. Weather lookup and HTTP request deadlines return 504 `UPSTREAM_TIMEOUT`. More than eight weather lookups at once, or more uncached lookups than the upstream request pace can start in time, return 503 `BUSY` within seconds; retry shortly. When the pace cannot start an optional source in time, the report keeps that source's warning instead. All of these use the error envelope and `Cache-Control: no-store`.
+REST requests with bodies larger than 16 KiB return 413 `REQUEST_TOO_LARGE`. Weather lookup and HTTP request deadlines return 504 `UPSTREAM_TIMEOUT`. More than eight weather lookups at once, or more uncached lookups than the upstream request pace can start in time, return 503 `BUSY` within seconds; retry shortly. A lookup that shares another lookup's request and inherits its `BUSY` tries once more, only within its own wait window; no other failure is retried. When the pace cannot start an optional source in time, the report keeps that source's warning instead. All of these use the error envelope and `Cache-Control: no-store`.
 
 `/v1/forecast/hourly` and `/v1/alerts` fetch only what they need and share the report cache. Alerts don't depend on the grid lookup or forecasts, so a forecast outage doesn't hide alerts. The hourly endpoint reports `alertsStatus: "not-checked"`.
 
@@ -91,7 +93,7 @@ The browser automatically refreshes visible reports within the two-minute freshn
 
 Forecasts, observations and alerts are cached for up to 120 seconds. Grid lookups (`/points`, which map coordinates to an NWS forecast office and grid) are cached for up to six hours. The service never serves an expired entry as fresh.
 
-Documents must contain the required fields before they can be reused from the cache. Incomplete grid discovery remains usable for the sources it provides, but is retried on the next lookup so a temporary missing link does not last for the six-hour cache window.
+Documents must contain the required fields before they can be reused from the cache. Incomplete grid discovery remains usable for the sources it provides, but is retried on the next lookup so a temporary missing link does not last for the six-hour cache window. In the same way, a forecast with skipped periods is shared by requests already waiting for it, then fetched again on the next lookup. Daily and hourly forecasts are validated and cached separately, even at the same URL.
 
 ## MCP
 
@@ -108,7 +110,7 @@ Build with `cargo build --locked`, then point your MCP client at the binary:
 }
 ```
 
-In stdio mode, logs go to stderr and stdout carries only MCP messages. `serve` also exposes Streamable HTTP at `http://127.0.0.1:8790/mcp`. It accepts MCP 2026-07-28 and 2025-11-25 clients and keeps no sessions.
+In stdio mode, logs go to stderr and stdout carries only MCP messages. After successful initialization, the process exits 0 when the client closes stdin, or within about five seconds of SIGTERM or Ctrl-C. `serve` also exposes Streamable HTTP at `http://127.0.0.1:8790/mcp`. It accepts MCP 2026-07-28 and 2025-11-25 clients and keeps no sessions.
 
 | Tool | Returns |
 | --- | --- |
@@ -192,7 +194,7 @@ A city forecast is for the city center, not a street address. The nearest weathe
 | Upstream request starts | Burst of 6 (one uncached report), then 1 per second per process |
 | Wait for an upstream start | Until 6 seconds after the lookup began, oldest lookup first; then `BUSY` |
 | Upstream fetch timeout | 12 seconds |
-| Observation search, across up to three stations | 12 seconds, then the report has a warning and no observation |
+| Observation search, across up to three stations | 12 seconds. Each station may use an equal share of the time left; no request starts once it runs out. The report keeps the best observation found, or has a warning and none |
 | Report deadline | 45 seconds |
 | Shutdown drain | 5 seconds |
 | Forecast, observation and alert cache | 2 minutes |
@@ -204,7 +206,7 @@ Upstream failures:
 - Only a 404 from the NWS grid lookup, or an alert point outside NWS bounds, returns `OUTSIDE_COVERAGE`.
 - Other NWS 4xx and 5xx failures return `UPSTREAM_UNAVAILABLE` or a partial-source warning.
 - Each failure is logged to stderr at `WARN` with the upstream path and cause: transport error, HTTP status, oversized body, invalid JSON or missing required field. The query string is left out because it holds the caller's coordinates. Clients get only a generic message.
-- An NWS field that is missing or has the wrong type becomes `null`. A temperature or wind speed in a unit the service does not convert also becomes `null` rather than being guessed. A missing required part, such as forecast periods, fails the request. Each alert entry must contain a properties object with non-empty event text. Its identifier and descriptive fields, including instructions and timestamps, must be strings or null when supplied; a wrong type makes the whole alert check unavailable.
+- An NWS field that is missing or has the wrong type becomes `null`. A temperature or wind speed in a unit the service does not convert also becomes `null` rather than being guessed. A missing required part fails the request: a daily forecast, or an hourly forecast requested on its own, with no usable period returns `UPSTREAM_UNAVAILABLE`. Each alert entry must contain a properties object with non-empty event text. Its identifier and descriptive fields, including instructions and timestamps, must be strings or null when supplied; a wrong type makes the whole alert check unavailable.
 
 There is no uptime guarantee.
 

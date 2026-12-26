@@ -4,6 +4,8 @@ mod common;
 
 use axum::{body::Body, http::Request};
 use common::{Faults, capture_logs, fixture, seattle, wire};
+use std::time::Duration;
+use tokio::sync::Mutex;
 use tower::ServiceExt;
 use weather_bridge::{
     ErrorCode,
@@ -11,10 +13,52 @@ use weather_bridge::{
     weather::{Config, Weather},
 };
 
+/// Held by each test here, so that no two captures overlap.
+static CAPTURE: Mutex<()> = Mutex::const_new(());
+
+/// A lookup dropped while NWS is still answering is logged at INFO with the upstream path
+/// only: an alert query holds the caller's coordinates.
+#[tokio::test]
+async fn cancelled_requests_are_logged_without_their_query() {
+    let _serial = CAPTURE.lock().await;
+    let logs = capture_logs();
+    let h = fixture(Faults {
+        alerts_delay: Duration::from_secs(3600),
+        ..Default::default()
+    })
+    .await;
+    let requested = async {
+        while h.requests.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    // Once the request has arrived, leaving the select drops the lookup.
+    tokio::select! {
+        _ = h.weather.alerts(seattle()) => panic!("the alert request never answers"),
+        () = requested => {}
+        () = tokio::time::sleep(Duration::from_secs(10)) => panic!("no alert request arrived"),
+    }
+    let sent = h.requests.lock().unwrap().join(" ");
+    assert!(sent.starts_with("/alerts/active?point=47.6"), "{sent}");
+    let text = logs.text();
+    let cancelled: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains("NWS request cancelled"))
+        .collect();
+    assert_eq!(cancelled.len(), 1, "{text}");
+    for expected in ["INFO", "path=/alerts/active ", "latency_ms="] {
+        assert!(cancelled[0].contains(expected), "{expected:?}: {text}");
+    }
+    for private in ["point=", "47.6", "122.3"] {
+        assert!(!text.contains(private), "{private:?} logged:\n{text}");
+    }
+}
+
 /// Every upstream failure cause is logged at WARN with the upstream path (never the query,
 /// which holds caller coordinates), while clients get only the generic message.
 #[tokio::test]
 async fn upstream_failure_causes_are_logged_but_not_returned() {
+    let _serial = CAPTURE.lock().await;
     let logs = capture_logs();
     let h = fixture(Faults {
         alerts_fail: true,

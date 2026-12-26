@@ -78,17 +78,19 @@ pub(super) fn upstream() -> Error {
 pub(super) struct Client {
     http: reqwest::Client,
     /// Raw documents, keyed by URL and requested type and validated before admission.
-    cache: Cache<String, Cached<Arc<Value>>>,
-    points: Cache<String, PointCacheEntry>,
+    cache: Cache<String, CacheEntry<Arc<Value>>>,
+    points: Cache<String, CacheEntry<Grid>>,
     limiter: Arc<Limiter>,
     metrics: Arc<Metrics>,
     /// The configured NWS origin, such as `https://api.weather.gov`, without a trailing
     /// slash. Requests, the discovered-link check and response sources all use it.
     base: String,
 }
+/// A loaded source. An incomplete one is shared with the callers waiting for it, then
+/// expires at once so that the next lookup retries it (see [`CompleteExpiry`]).
 #[derive(Clone)]
-struct PointCacheEntry {
-    cached: Cached<Grid>,
+struct CacheEntry<T> {
+    cached: Cached<T>,
     complete: bool,
 }
 /// A grid lookup: its properties and the three links it discovered, each checked once
@@ -210,17 +212,18 @@ struct Fetched {
     kind: UpstreamKind,
     latency: Duration,
 }
-struct PointExpiry;
-impl Expiry<String, PointCacheEntry> for PointExpiry {
+/// Keeps complete entries for this many seconds and incomplete ones not at all.
+struct CompleteExpiry(u64);
+impl<T> Expiry<String, CacheEntry<T>> for CompleteExpiry {
     fn expire_after_create(
         &self,
         key: &String,
-        value: &PointCacheEntry,
+        value: &CacheEntry<T>,
         created_at: std::time::Instant,
     ) -> Option<Duration> {
         let _ = (key, created_at);
         Some(if value.complete {
-            Duration::from_secs(POINTS_CACHE_SECONDS)
+            Duration::from_secs(self.0)
         } else {
             Duration::ZERO
         })
@@ -229,7 +232,7 @@ impl Expiry<String, PointCacheEntry> for PointExpiry {
     fn expire_after_update(
         &self,
         key: &String,
-        value: &PointCacheEntry,
+        value: &CacheEntry<T>,
         updated_at: std::time::Instant,
         _duration_until_expiry: Option<Duration>,
     ) -> Option<Duration> {
@@ -272,11 +275,12 @@ impl Client {
             cache: Cache::builder()
                 .max_capacity(256)
                 .time_to_live(Duration::from_secs(CACHE_SECONDS))
+                .expire_after(CompleteExpiry(CACHE_SECONDS))
                 .build(),
             points: Cache::builder()
                 .max_capacity(1024)
                 .time_to_live(Duration::from_secs(POINTS_CACHE_SECONDS))
-                .expire_after(PointExpiry)
+                .expire_after(CompleteExpiry(POINTS_CACHE_SECONDS))
                 .build(),
             limiter: Arc::new(Limiter::new(UPSTREAM_BURST, UPSTREAM_INTERVAL)),
             metrics,
@@ -304,7 +308,7 @@ impl Client {
             })
     }
     /// A document, from the two-minute cache or NWS, decoded leniently as `T`. A failure
-    /// makes the current response uncacheable.
+    /// or a damaged document makes the current response uncacheable.
     pub(super) async fn fetch<T: Document>(&self, path: &UpstreamPath) -> Result<T, Error> {
         self.fetch_with(path, true).await
     }
@@ -324,34 +328,33 @@ impl Client {
     ) -> Result<T, Error> {
         let url = self.public_url(path);
         let cache_key = Self::cache_key::<T>(&url);
-        let loaded = Arc::new(AtomicBool::new(false));
-        let loaded_by_cache = loaded.clone();
-        let cached = self
-            .cache
-            .try_get_with(cache_key, async move {
-                loaded_by_cache.store(true, Ordering::Relaxed);
-                let fetched = self.fetch_uncached(path).await?;
-                let (_, value) = self.validate_fetched::<T>(fetched, path.as_str())?;
-                Ok::<_, Error>(Cached::fresh(Arc::new(value), CACHE_SECONDS))
+        let (cached, loaded) = shared_load(&self.cache, cache_key, || async {
+            let fetched = self.fetch_uncached(path).await?;
+            let (document, value) = self.validate_fetched::<T>(fetched, path.as_str())?;
+            let complete = !document.is_damaged();
+            if !complete {
+                tracing::warn!(path = %log_path(path.as_str()), "NWS document has unusable entries; serving the rest");
+            }
+            let seconds = if complete { CACHE_SECONDS } else { 0 };
+            Ok(CacheEntry {
+                cached: Cached::fresh(Arc::new(value), seconds),
+                complete,
             })
-            .await
-            .map_err(|e| {
-                // A partial response must not pin an upstream outage in a cache.
-                if failure_expires {
-                    source_expiry(Instant::now());
-                }
-                (*e).clone()
-            });
+        })
+        .await;
+        if cached.is_err() && failure_expires {
+            source_failed();
+        }
         self.metrics
-            .cache(CacheTier::Document, loaded_result(&loaded));
-        let cached = cached?;
+            .cache(CacheTier::Document, CacheResult::hit_if(!loaded));
+        let cached = cached?.cached;
         source_expiry(cached.expires_at);
         validate(&cached.value, path.as_str(), &self.metrics)
     }
     fn cache_key<T>(url: &str) -> String {
         format!("{}\0{url}", std::any::type_name::<T>())
     }
-    fn point_cache_entry(&self, value: Points) -> PointCacheEntry {
+    fn point_cache_entry(&self, value: Points) -> CacheEntry<Grid> {
         let properties = value.properties;
         let grid = Grid {
             forecast: self.link(LinkKind::Forecast, properties.forecast.as_deref()),
@@ -362,7 +365,7 @@ impl Client {
             ),
             properties,
         };
-        PointCacheEntry {
+        CacheEntry {
             complete: grid.is_complete(),
             cached: Cached::fresh(grid, POINTS_CACHE_SECONDS),
         }
@@ -370,20 +373,14 @@ impl Client {
     /// Grid lookup, cached for hours and reduced to the fields this service uses.
     pub(super) async fn point(&self, point: GridPoint) -> Result<Grid, Error> {
         let path = UpstreamPath::points(point);
-        let loaded = Arc::new(AtomicBool::new(false));
-        let loaded_by_cache = loaded.clone();
-        let cached = self
-            .points
-            .try_get_with(path.as_str().to_owned(), async move {
-                loaded_by_cache.store(true, Ordering::Relaxed);
-                let fetched = self.fetch_uncached(&path).await?;
-                let (points, _) = self.validate_fetched::<Points>(fetched, path.as_str())?;
-                Ok::<_, Error>(self.point_cache_entry(points))
-            })
-            .await
-            .map_err(|e| (*e).clone());
+        let (cached, loaded) = shared_load(&self.points, path.as_str().to_owned(), || async {
+            let fetched = self.fetch_uncached(&path).await?;
+            let (points, _) = self.validate_fetched::<Points>(fetched, path.as_str())?;
+            Ok(self.point_cache_entry(points))
+        })
+        .await;
         self.metrics
-            .cache(CacheTier::Points, loaded_result(&loaded));
+            .cache(CacheTier::Points, CacheResult::hit_if(!loaded));
         let cached = cached?;
         source_expiry(cached.cached.expires_at);
         Ok(cached.cached.value)
@@ -409,9 +406,14 @@ impl Client {
             .acquire(lookup.sequence, lookup.started + UPSTREAM_WAIT_WINDOW)
             .await
             .map_err(|_| super::busy())?;
-        let started = std::time::Instant::now();
+        let admitted = Admitted {
+            metrics: &self.metrics,
+            path,
+            started: Instant::now(),
+            finished: false,
+        };
         let result = self.fetch_uncached_inner(path).await;
-        let latency = started.elapsed();
+        let latency = admitted.finish();
         match result {
             Ok(value) => Ok(Fetched {
                 value,
@@ -489,9 +491,74 @@ impl Client {
         upstream()
     }
 }
-/// A cache lookup missed when its loader ran.
-fn loaded_result(loaded: &AtomicBool) -> CacheResult {
-    CacheResult::hit_if(!loaded.load(Ordering::Relaxed))
+/// An upstream request the pace has let start. Dropping it unfinished, because the lookup
+/// ran out of time or its caller left, counts one cancellation: NWS did not fail, but the
+/// request was made and its latency so far is known.
+struct Admitted<'a> {
+    metrics: &'a Metrics,
+    path: &'a UpstreamPath,
+    started: Instant,
+    finished: bool,
+}
+impl Admitted<'_> {
+    /// The request ended by itself, after this long. The caller records its outcome.
+    fn finish(mut self) -> Duration {
+        self.finished = true;
+        self.started.elapsed()
+    }
+}
+impl Drop for Admitted<'_> {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let latency = self.started.elapsed();
+        self.metrics
+            .upstream_request(self.path.kind, UpstreamOutcome::Cancelled, latency);
+        tracing::info!(
+            path = %log_path(self.path.as_str()),
+            latency_ms = latency.as_millis() as u64,
+            "NWS request cancelled"
+        );
+    }
+}
+/// The cached value for `key`, or one `load` shared by every concurrent caller, and whether
+/// this caller ran it.
+///
+/// Callers also share the loader's error, and `BUSY` says only that the loader's own lookup
+/// ran out of time to start. A caller that joined it may have begun later and still have
+/// time, so it tries once more, paced by its own lookup. Nothing else is retried: not an
+/// upstream failure, and not a refusal of this caller's own request.
+async fn shared_load<V, F>(
+    cache: &Cache<String, V>,
+    key: String,
+    load: impl Fn() -> F,
+) -> (Result<V, Error>, bool)
+where
+    V: Clone + Send + Sync + 'static,
+    F: Future<Output = Result<V, Error>>,
+{
+    let loaded = AtomicBool::new(false);
+    let attempt = || {
+        cache.try_get_with(key.clone(), async {
+            loaded.store(true, Ordering::Relaxed);
+            load().await
+        })
+    };
+    let mut result = attempt().await;
+    let refused = matches!(&result, Err(error) if error.code == ErrorCode::Busy);
+    if refused && !loaded.load(Ordering::Relaxed) {
+        result = attempt().await;
+    }
+    (
+        result.map_err(|error| (*error).clone()),
+        loaded.load(Ordering::Relaxed),
+    )
+}
+/// Make the current response uncacheable, because a source it could have used failed: a
+/// partial response must not pin an upstream outage in a cache.
+pub(super) fn source_failed() {
+    source_expiry(Instant::now());
 }
 /// Whether `status` is the NWS signal for a location outside its coverage: a 404 from
 /// /points, or 400 "out of bounds" from /alerts/active. Any other unsuccessful status,
@@ -705,9 +772,12 @@ mod tests {
             c.cache
                 .insert(
                     Client::cache_key::<Value>(&format!("{}{path}", c.base)),
-                    Cached {
-                        value: Arc::new(serde_json::json!({ "cached": path })),
-                        expires_at: now + Duration::from_secs(seconds),
+                    CacheEntry {
+                        cached: Cached {
+                            value: Arc::new(serde_json::json!({ "cached": path })),
+                            expires_at: now + Duration::from_secs(seconds),
+                        },
+                        complete: true,
                     },
                 )
                 .await;
@@ -766,7 +836,7 @@ mod tests {
             .await;
         assert!(healthy_completion.unwrap().complete);
         drop(older_partial_completion);
-        let reused: Result<PointCacheEntry, Arc<Error>> = c
+        let reused: Result<CacheEntry<Grid>, Arc<Error>> = c
             .points
             .try_get_with(key, async {
                 panic!("a newer healthy entry must remain cached")
@@ -785,7 +855,7 @@ mod tests {
             "forecastHourly": "https://api.weather.gov/hourly",
             "observationStations": "https://api.weather.gov/stations"
         }})));
-        let expiry = PointExpiry;
+        let expiry = CompleteExpiry(POINTS_CACHE_SECONDS);
         let key = "point".to_owned();
         let now = std::time::Instant::now();
         assert_eq!(
@@ -817,10 +887,10 @@ mod tests {
         let task_cache = cache.clone();
         let task_key = key.clone();
         let task = tokio::spawn(async move {
-            let _: Result<PointCacheEntry, Arc<Error>> = task_cache
+            let _: Result<CacheEntry<Grid>, Arc<Error>> = task_cache
                 .try_get_with(task_key, async move {
                     task_started.add_permits(1);
-                    std::future::pending::<Result<PointCacheEntry, Error>>().await
+                    std::future::pending::<Result<CacheEntry<Grid>, Error>>().await
                 })
                 .await;
         });
@@ -838,5 +908,163 @@ mod tests {
             .await
             .unwrap();
         assert!(cached.complete);
+    }
+    /// A loopback NWS that answers every path with one body, valid both as a complete grid
+    /// lookup and as a plain document, and counts the requests it gets.
+    struct Upstream {
+        client: Arc<Client>,
+        hits: Arc<AtomicU64>,
+        tasks: [tokio::task::JoinHandle<()>; 2],
+    }
+    impl Drop for Upstream {
+        fn drop(&mut self) {
+            self.tasks.iter().for_each(|task| task.abort());
+        }
+    }
+    async fn upstream_answering_after(delay: Duration) -> Upstream {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicU64::new(0));
+        let body = serde_json::json!({"properties": {
+            "forecast": format!("{base}/forecast"),
+            "forecastHourly": format!("{base}/hourly"),
+            "observationStations": format!("{base}/stations")
+        }});
+        let counted = hits.clone();
+        let app = axum::Router::new().fallback(move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            let body = body.clone();
+            async move {
+                tokio::time::sleep(delay).await;
+                axum::Json(body)
+            }
+        });
+        Upstream {
+            client: Arc::new(client(&base)),
+            hits,
+            tasks: [
+                tokio::spawn(async move { axum::serve(listener, app).await.unwrap() }),
+                // Paused time then moves in small steps while loopback I/O is in transit,
+                // instead of jumping to the next upstream timeout.
+                tokio::spawn(async {
+                    loop {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                }),
+            ],
+        }
+    }
+    #[derive(Clone, Copy, Debug)]
+    enum Tier {
+        Points,
+        Document,
+    }
+    /// One lookup's load of a key every caller shares, and the response lifetime it leaves.
+    fn load(
+        client: &Arc<Client>,
+        tier: Tier,
+        sequence: u64,
+        started: Instant,
+    ) -> tokio::task::JoinHandle<(Result<(), ErrorCode>, u64)> {
+        let client = client.clone();
+        let work = with_cache_lifetime(async move {
+            let result = match tier {
+                Tier::Points => client.point(GridPoint::new(1.0, 2.0)).await.map(drop),
+                Tier::Document => {
+                    let path = forecast_path("/shared");
+                    client.fetch::<Value>(&path).await.map(drop)
+                }
+            };
+            result.map_err(|e| e.code)
+        });
+        tokio::spawn(LOOKUP.scope(Lookup { sequence, started }, work))
+    }
+    /// Paused time moves only when every task waits, so after this all spawned tasks have
+    /// run as far as they can.
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    /// A loader whose lookup began 4.5 s ago waits for a start due in 1 s, and a second
+    /// caller, whose lookup began at `joined_started`, shares it. Then an older lookup
+    /// takes that start, which moves the loader's to 2 s, past its 6 s window.
+    async fn refuse_a_shared_loader(
+        c: &Arc<Client>,
+        tier: Tier,
+        joined_is_new: bool,
+    ) -> [(Result<(), ErrorCode>, u64); 2] {
+        let loader_started = Instant::now();
+        tokio::time::sleep(Duration::from_millis(4500)).await;
+        let now = Instant::now();
+        for _ in 0..UPSTREAM_BURST {
+            c.limiter.acquire(0, now).await.unwrap();
+        }
+        let loader = load(c, tier, 2, loader_started);
+        settle().await;
+        let joined_started = if joined_is_new { now } else { loader_started };
+        let joined = load(c, tier, 3, joined_started);
+        settle().await;
+        assert!(!loader.is_finished() && !joined.is_finished(), "{tier:?}");
+        c.limiter
+            .acquire(1, now + UPSTREAM_WAIT_WINDOW)
+            .await
+            .unwrap();
+        [loader.await.unwrap(), joined.await.unwrap()]
+    }
+    #[tokio::test(start_paused = true)]
+    async fn joined_points_caller_recovers_from_an_inherited_refusal() {
+        recovers_from_an_inherited_refusal(Tier::Points).await;
+    }
+    #[tokio::test(start_paused = true)]
+    async fn joined_document_caller_recovers_from_an_inherited_refusal() {
+        recovers_from_an_inherited_refusal(Tier::Document).await;
+    }
+    async fn recovers_from_an_inherited_refusal(tier: Tier) {
+        let upstream = upstream_answering_after(Duration::ZERO).await;
+        let [loader, joined] = refuse_a_shared_loader(&upstream.client, tier, true).await;
+        assert_eq!(loader.0, Err(ErrorCode::Busy), "its own refusal stands");
+        assert_eq!(joined.0, Ok(()), "the joined caller's window was open");
+        assert!(joined.1 >= 115, "recovered, so cacheable: {}", joined.1);
+        assert_eq!(upstream.hits.load(Ordering::Relaxed), 1);
+    }
+    #[tokio::test(start_paused = true)]
+    async fn joined_caller_past_its_own_window_is_refused_without_a_request() {
+        for tier in [Tier::Points, Tier::Document] {
+            let upstream = upstream_answering_after(Duration::ZERO).await;
+            for caller in refuse_a_shared_loader(&upstream.client, tier, false).await {
+                assert_eq!(caller.0, Err(ErrorCode::Busy), "{tier:?}");
+            }
+            assert_eq!(upstream.hits.load(Ordering::Relaxed), 0, "{tier:?}");
+        }
+    }
+    /// A request counts as cancelled only once the pace has let it start.
+    #[tokio::test(start_paused = true)]
+    async fn only_admitted_requests_are_counted_as_cancelled() {
+        let upstream = upstream_answering_after(Duration::from_secs(3600)).await;
+        let c = &upstream.client;
+        let path = UpstreamPath::observation("KSEA");
+        let requested = async {
+            while upstream.hits.load(Ordering::Relaxed) == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        tokio::select! {
+            _ = lookup(c.fetch::<Value>(&path)) => panic!("the upstream never answers"),
+            () = requested => {}
+        }
+        let admitted = c.metrics.render();
+        let cancelled = "{kind=\"observation\",outcome=\"cancelled\"} 1\n";
+        assert!(admitted.contains(cancelled), "{admitted}");
+
+        // From a full bucket, the start after the burst is one whole interval away.
+        tokio::time::advance(UPSTREAM_INTERVAL * UPSTREAM_BURST).await;
+        let now = Instant::now();
+        for _ in 0..UPSTREAM_BURST {
+            c.limiter.acquire(0, now).await.unwrap();
+        }
+        let waiting = lookup(c.fetch::<Value>(&path));
+        let limit = UPSTREAM_INTERVAL / 10;
+        assert!(tokio::time::timeout(limit, waiting).await.is_err());
+        assert_eq!(upstream.hits.load(Ordering::Relaxed), 1);
+        assert_eq!(c.metrics.render(), admitted, "no outcome while waiting");
     }
 }

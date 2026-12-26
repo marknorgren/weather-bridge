@@ -143,11 +143,14 @@ pub(crate) enum UpstreamOutcome {
     Success,
     OutsideCoverage,
     Failure,
+    /// Weather Bridge stopped waiting after the request had started.
+    Cancelled,
 }
-const UPSTREAM_OUTCOMES: [(&str, UpstreamOutcome); 3] = [
+const UPSTREAM_OUTCOMES: [(&str, UpstreamOutcome); 4] = [
     ("success", UpstreamOutcome::Success),
     ("outside_coverage", UpstreamOutcome::OutsideCoverage),
     ("failure", UpstreamOutcome::Failure),
+    ("cancelled", UpstreamOutcome::Cancelled),
 ];
 
 /// Why an upstream request failed.
@@ -387,7 +390,7 @@ impl Metrics {
         help(
             &mut out,
             "weather_bridge_partial_reports_total",
-            "Successful responses missing an optional weather source",
+            "Successful responses with missing or damaged source data",
             "counter",
         );
         for (name, operation) in OPERATIONS {
@@ -554,6 +557,11 @@ mod tests {
                 Duration::ZERO,
             );
         }
+        metrics.upstream_request(
+            UpstreamKind::Observation,
+            UpstreamOutcome::Cancelled,
+            Duration::ZERO,
+        );
         for (count, (_, reason)) in FAILURE_REASONS.into_iter().enumerate() {
             for _ in 0..=count {
                 metrics.upstream_failure(reason);
@@ -568,6 +576,8 @@ mod tests {
             "weather_bridge_upstream_requests_total{kind=\"points\",outcome=\"success\"} 0",
             "weather_bridge_upstream_requests_total{kind=\"points\",outcome=\"outside_coverage\"} 1",
             "weather_bridge_upstream_requests_total{kind=\"alerts\",outcome=\"failure\"} 2",
+            "weather_bridge_upstream_requests_total{kind=\"observation\",outcome=\"failure\"} 0",
+            "weather_bridge_upstream_requests_total{kind=\"observation\",outcome=\"cancelled\"} 1",
             "weather_bridge_upstream_failures_total{reason=\"transport\"} 1",
             "weather_bridge_upstream_failures_total{reason=\"status\"} 2",
             "weather_bridge_upstream_failures_total{reason=\"oversized\"} 3",

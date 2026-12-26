@@ -1,11 +1,11 @@
 //! NWS documents to response types: forecast periods, alerts and station observations.
 use super::{
     Units,
-    convert::{
-        TemperatureScale, WmoUnit, distance, observed_temperature, round, temperature, wind_speed,
-        wind_text,
+    convert::{WmoUnit, distance, observed_temperature, round, wind_speed, wind_text},
+    nws::documents::{
+        AlertFeature, Forecast, ForecastPeriod, LatestObservation, Stations, UsablePeriods,
+        nonblank, timestamp,
     },
-    nws::documents::{AlertFeature, Forecast, ForecastPeriod, LatestObservation, Stations},
 };
 use crate::model::{Alert, IssuedSource, Observation, Period};
 use chrono::{DateTime, Utc};
@@ -17,25 +17,27 @@ const FUTURE_TOLERANCE_SECONDS: i64 = 5 * 60;
 /// How many of the nearest stations are tried for an observation.
 const STATIONS_TRIED: usize = 3;
 
-/// Up to `limit` periods, or `None` when the document has no periods list.
-pub(super) fn periods(forecast: &Forecast, limit: usize, units: Units) -> Option<Vec<Period>> {
-    let periods = forecast.properties.periods.as_ref()?;
-    Some(
-        periods
-            .iter()
-            .take(limit)
-            .map(|p| period(p, units))
-            .collect(),
-    )
+/// The usable periods in the selected units. Their text and missing fields are kept as is;
+/// an invalid start or end time becomes null.
+pub(super) fn periods(usable: &UsablePeriods, units: Units) -> Vec<Period> {
+    usable.periods.iter().map(|p| period(p, units)).collect()
+}
+/// The first period's own forecast text. A later period's text is never used in its place:
+/// it would describe another time.
+pub(super) fn summary(daily: &[Period]) -> String {
+    daily
+        .first()
+        .and_then(|p| nonblank(&p.detail).or_else(|| nonblank(&p.condition)))
+        .unwrap_or("Forecast details unavailable.")
+        .to_owned()
 }
 fn period(p: &ForecastPeriod, units: Units) -> Period {
     Period {
         name: p.name.clone(),
-        starts_at: p.start_time.clone(),
-        ends_at: p.end_time.clone(),
+        starts_at: timestamp(&p.start_time).map(str::to_owned),
+        ends_at: timestamp(&p.end_time).map(str::to_owned),
         is_daytime: p.is_daytime,
-        temperature: TemperatureScale::from_forecast_unit(p.temperature_unit.as_deref())
-            .and_then(|scale| temperature(p.temperature, scale, units)),
+        temperature: p.quantity(units),
         precipitation_probability_percent: p.probability_of_precipitation.value.clone(),
         wind: wind_text(
             p.wind_speed.as_deref().unwrap_or(""),
@@ -139,19 +141,19 @@ pub(super) fn observation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::weather::nws::documents::{Alerts, decode};
+    use crate::weather::nws::documents::{Alerts, DailyForecast, decode};
     use serde_json::json;
     #[test]
     fn malformed_upstream_fields_become_null_not_other_json_types() {
-        let forecast: Forecast = decode(&json!({"properties": {"periods": [{
-            "name": 7, "startTime": {"x": 1}, "isDaytime": "yes", "shortForecast": ["Sunny"],
-            "detailedForecast": "Sunny.", "probabilityOfPrecipitation": {"value": "20"},
+        let forecast: DailyForecast = decode(&json!({"properties": {"periods": [{
+            "name": "Today", "startTime": {"x": 1}, "isDaytime": "yes",
+            "shortForecast": ["Sunny"], "detailedForecast": "Sunny.",
+            "probabilityOfPrecipitation": {"value": "20"},
             "temperature": 68, "temperatureUnit": "F"
         }]}}));
-        let periods = periods(&forecast, 14, Units::Us).unwrap();
-        let wire = serde_json::to_value(&periods[0]).unwrap();
+        let daily = periods(&forecast.usable(), Units::Us);
+        let wire = serde_json::to_value(&daily[0]).unwrap();
         for key in [
-            "name",
             "startsAt",
             "isDaytime",
             "condition",
@@ -163,10 +165,11 @@ mod tests {
         assert_eq!(wire["temperature"], json!({"value": 68.0, "unit": "°F"}));
         // An unrecognized forecast unit yields no temperature rather than a misread one;
         // the rest of the period is kept.
-        let forecast: Forecast = decode(&json!({"properties": {"periods": [{
-            "detailedForecast": "Sunny.", "temperature": 293, "temperatureUnit": "K"
+        let forecast: DailyForecast = decode(&json!({"properties": {"periods": [{
+            "name": "Today", "detailedForecast": "Sunny.",
+            "temperature": 293, "temperatureUnit": "K"
         }]}}));
-        let kelvin = super::periods(&forecast, 14, Units::Us).unwrap();
+        let kelvin = periods(&forecast.usable(), Units::Us);
         let wire = serde_json::to_value(&kelvin[0]).unwrap();
         assert!(wire["temperature"].is_null(), "{}", wire["temperature"]);
         assert_eq!(wire["detail"], "Sunny.");
@@ -178,14 +181,53 @@ mod tests {
         assert_eq!(wire[0]["headline"], "Wind");
     }
     #[test]
-    fn a_malformed_period_is_kept_as_an_empty_period() {
-        let forecast: Forecast =
-            decode(&json!({"properties": {"periods": [7, {"name": "Today"}]}}));
-        let wire = serde_json::to_value(periods(&forecast, 14, Units::Us).unwrap()).unwrap();
-        assert_eq!(wire[0]["name"], json!(null));
+    fn unconvertible_temperatures_are_null_and_never_content() {
+        for (temperature, unit) in [
+            (json!(60), json!(7)),
+            (json!(60), json!(["C"])),
+            (json!(60), json!({"value": "C"})),
+            (json!(60), json!(null)),
+            (json!(60), json!("")),
+            // Finite input that overflows in at least one unit system. Whether a period
+            // is usable must not depend on the units requested.
+            (json!(1e308), json!("F")),
+            (json!(-1e308), json!("C")),
+            (json!(2e307), json!("F")),
+            (json!(1.5e307), json!("C")),
+        ] {
+            let bare =
+                json!({"name": "Today", "temperature": temperature, "temperatureUnit": unit});
+            let mut described = bare.clone();
+            described["shortForecast"] = json!("Sunny");
+            let forecast: DailyForecast =
+                decode(&json!({"properties": {"periods": [bare, described]}}));
+            let usable = forecast.usable();
+            assert!(usable.skipped, "{temperature} {unit}");
+            for units in [Units::Us, Units::Metric] {
+                let kept = periods(&usable, units);
+                assert_eq!(kept.len(), 1, "{temperature} {unit}");
+                assert_eq!(kept[0].condition.as_deref(), Some("Sunny"));
+                assert!(kept[0].temperature.is_none(), "{temperature} {unit}");
+            }
+        }
+        // A genuinely absent unit keeps the NWS default, Fahrenheit.
+        let forecast: DailyForecast =
+            decode(&json!({"properties": {"periods": [{"name": "Today", "temperature": 68}]}}));
+        let metric = periods(&forecast.usable(), Units::Metric);
+        assert_eq!(metric[0].temperature.as_ref().unwrap().value, 20.0);
+    }
+    #[test]
+    fn malformed_periods_are_skipped_not_returned_empty() {
+        let forecast: DailyForecast = decode(&json!({"properties": {"periods": [
+            7, {"name": "Today"}, {"name": "Tonight", "shortForecast": "Clear"}]}}));
+        let usable = forecast.usable();
+        assert!(usable.skipped);
+        let wire = serde_json::to_value(periods(&usable, Units::Us)).unwrap();
+        assert_eq!(wire.as_array().unwrap().len(), 1);
+        assert_eq!(wire[0]["name"], "Tonight");
         assert_eq!(wire[0]["wind"], "");
-        assert_eq!(wire[1]["name"], "Today");
-        assert!(periods(&decode(&json!({})), 14, Units::Us).is_none());
+        let empty: DailyForecast = decode(&json!({}));
+        assert!(empty.usable().periods.is_empty());
     }
     #[test]
     fn only_the_three_nearest_stations_with_plain_ids_are_tried() {

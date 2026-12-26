@@ -596,6 +596,49 @@ async fn mcp_structured_content_matches_advertised_output_schema() {
     }
     assert!(failures.is_empty(), "MCP drift:\n{}", failures.join("\n"));
 }
+/// A state cannot separate two places in the same state, so REST and MCP must both say how
+/// to use the ID that each choice carries.
+#[tokio::test]
+async fn same_state_ambiguity_tells_rest_and_mcp_callers_to_use_an_id() {
+    let h = fixture(Faults::default()).await;
+    let rest = get(&h.weather, "/v1/weather?city=Franklin,NC", None).await;
+    assert_eq!(rest.status, 409);
+    let call = json!({"name": "get_weather", "arguments": {"city": "Franklin, NC"}});
+    let tool = &mcp(&h.weather, "tools/call", call).await["result"];
+    assert_eq!(tool["isError"], true);
+    for (interface, body) in [("REST", &rest.body), ("MCP", &tool["structuredContent"])] {
+        let error = &body["errors"][0];
+        assert_eq!(error["code"], "AMBIGUOUS_CITY", "{interface}");
+        let ids: Vec<_> = error["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ids, [4467128, 4467129], "{interface}");
+        let detail = error["detail"].as_str().unwrap();
+        assert!(detail.contains("cityId"), "{interface}: {detail}");
+        assert!(detail.contains("--city-id"), "{interface}: {detail}");
+    }
+}
+/// The published order must match `Cities::search`: exact matches, population, then ID.
+#[test]
+fn city_search_contract_describes_the_actual_order() {
+    let spec = spec();
+    let response = &spec["paths"]["/v1/cities"]["get"]["responses"]["200"]["description"];
+    let model = &spec["components"]["schemas"]["Cities"]["description"];
+    for (place, description) in [("response", response), ("Cities", model)] {
+        let text = description.as_str().unwrap_or_default();
+        let positions: Vec<_> = ["exact matches first", "population", "ID"]
+            .iter()
+            .map(|term| text.find(term))
+            .collect();
+        assert!(
+            positions.iter().all(Option::is_some) && positions.is_sorted(),
+            "{place}: {text:?}"
+        );
+    }
+}
 /// Every advertised city-name input (REST `q` and `city`, MCP `query` and `city`) must
 /// carry the same length bounds the runtime enforces, so clients can validate before
 /// sending.

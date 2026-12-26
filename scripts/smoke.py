@@ -22,6 +22,10 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTUP_LOG_LIMIT = 8 * 1024
+# The only informational warning: the hourly operation never checks alerts.
+ALERTS_NOT_CHECKED = (
+    "This hourly forecast does not check alerts. Use /v1/alerts or get_active_alerts."
+)
 
 
 class SmokeFailure(RuntimeError):
@@ -389,14 +393,11 @@ class Smoke:
 
     @staticmethod
     def sources_ok(data, alerts=True):
-        failed = [
-            warning
-            for warning in data["warnings"]
-            if "unavailable" in warning or "could not be checked" in warning
-        ]
+        """Require complete data. Only the hourly operation may carry its alerts note."""
+        status, allowed = ("checked", []) if alerts else ("not-checked", [ALERTS_NOT_CHECKED])
+        failed = [warning for warning in data["warnings"] if warning not in allowed]
         assert not failed, failed
-        if alerts:
-            assert data["alertsStatus"] == "checked", data["alertsStatus"]
+        assert data["alertsStatus"] == status, data["alertsStatus"]
 
     def check_live(self):
         headers, _ = self.mcp_setup()

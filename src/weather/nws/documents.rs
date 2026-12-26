@@ -4,7 +4,15 @@
 //! NWS is external input, so every field is lenient: a missing, null or wrongly typed value
 //! becomes `None` (or the empty default) instead of failing the whole document, and a JSON
 //! array is accepted only where a list is expected. Whether a document is usable, for
-//! example whether a forecast has periods, is the caller's decision.
+//! example whether a forecast has usable periods, is decided by [`Document`].
+use crate::{
+    model::Quantity,
+    weather::{
+        Units,
+        convert::{TemperatureScale, temperature},
+    },
+};
+use chrono::DateTime;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Number, Value};
 
@@ -13,6 +21,11 @@ use serde_json::{Number, Value};
 /// timestamp participate in cache admission.
 pub(crate) trait Document: DeserializeOwned + Default {
     fn missing_required(&self, raw: &Value) -> Option<&'static str>;
+    /// Whether a usable document has damage that costs the response data. It is served with
+    /// a warning, shared with concurrent callers and then fetched again, never retained.
+    fn is_damaged(&self) -> bool {
+        false
+    }
 }
 
 impl Document for Value {
@@ -42,6 +55,13 @@ fn lenient_value<T: DeserializeOwned + Default>(value: Value) -> T {
 /// Field deserializer: a missing, null or malformed value becomes `T::default()`.
 fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
     Ok(lenient_value(Value::deserialize(d)?))
+}
+/// Field deserializer that tells absence from damage: with a `None` default, a field that is
+/// present but null or malformed becomes `Some(None)`.
+fn present<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    lenient(d).map(Some)
 }
 /// List deserializer: `None` unless the value is an array; each malformed item becomes
 /// `T::default()` so one bad item never hides the others.
@@ -95,17 +115,83 @@ pub(crate) struct Place {
     pub state: Option<String>,
 }
 
-/// A daily (`forecast`) or hourly (`forecastHourly`) forecast.
+/// The fields shared by daily and hourly forecasts.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Forecast {
     #[serde(deserialize_with = "lenient")]
     pub properties: ForecastProperties,
 }
-impl Document for Forecast {
-    fn missing_required(&self, raw: &Value) -> Option<&'static str> {
+/// The usable periods of a forecast, in NWS order and up to the product's limit.
+pub(crate) struct UsablePeriods<'a> {
+    pub periods: Vec<&'a ForecastPeriod>,
+    /// An unusable period was skipped before the limit was reached.
+    pub skipped: bool,
+}
+impl Forecast {
+    /// Skip unusable periods until `limit` usable ones are found. Whatever follows them is
+    /// not read, so it cannot count as damage.
+    fn usable(&self, limit: usize, usable: fn(&ForecastPeriod) -> bool) -> UsablePeriods<'_> {
+        let mut found = UsablePeriods {
+            periods: Vec::new(),
+            skipped: false,
+        };
+        for period in self.properties.periods.iter().flatten() {
+            if found.periods.len() == limit {
+                break;
+            }
+            if usable(period) {
+                found.periods.push(period);
+            } else {
+                found.skipped = true;
+            }
+        }
+        found
+    }
+    fn missing_required(&self, raw: &Value, usable: &UsablePeriods) -> Option<&'static str> {
         missing_object(raw, "properties")
             .or_else(|| self.properties.periods.is_none().then_some("periods"))
+            .or_else(|| usable.periods.is_empty().then_some("usable periods"))
+    }
+}
+/// A daily (`forecast`) document. Daily and hourly forecasts are separate types because a
+/// cached document is validated, and keyed, by its type: the two products accept different
+/// periods even when NWS links both to one URL.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct DailyForecast(pub Forecast);
+impl DailyForecast {
+    /// Up to 14 periods that have content and a name or a start time.
+    pub fn usable(&self) -> UsablePeriods<'_> {
+        self.0.usable(14, |p| {
+            (p.has_start() || nonblank(&p.name).is_some()) && p.has_content()
+        })
+    }
+}
+impl Document for DailyForecast {
+    fn missing_required(&self, raw: &Value) -> Option<&'static str> {
+        self.0.missing_required(raw, &self.usable())
+    }
+    fn is_damaged(&self) -> bool {
+        self.usable().skipped
+    }
+}
+/// An hourly (`forecastHourly`) document.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct HourlyForecast(pub Forecast);
+impl HourlyForecast {
+    /// Up to 24 periods that have content and a start time.
+    pub fn usable(&self) -> UsablePeriods<'_> {
+        self.0.usable(24, |p| p.has_start() && p.has_content())
+    }
+}
+impl Document for HourlyForecast {
+    fn missing_required(&self, raw: &Value) -> Option<&'static str> {
+        self.0.missing_required(raw, &self.usable())
+    }
+    fn is_damaged(&self) -> bool {
+        self.usable().skipped
     }
 }
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -130,8 +216,9 @@ pub(crate) struct ForecastPeriod {
     pub is_daytime: Option<bool>,
     #[serde(deserialize_with = "lenient")]
     pub temperature: Option<f64>,
-    #[serde(deserialize_with = "lenient")]
-    pub temperature_unit: Option<String>,
+    /// `None` when absent, which means Fahrenheit; `Some(None)` when present but not text.
+    #[serde(deserialize_with = "present")]
+    pub temperature_unit: Option<Option<String>>,
     #[serde(deserialize_with = "lenient")]
     pub wind_speed: Option<String>,
     #[serde(deserialize_with = "lenient")]
@@ -142,6 +229,42 @@ pub(crate) struct ForecastPeriod {
     pub short_forecast: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub detailed_forecast: Option<String>,
+}
+impl ForecastPeriod {
+    /// The temperature, or `None` when it is missing, in a unit this service does not
+    /// convert, or too extreme to convert. It must be finite in both unit systems, so that
+    /// whether a period is usable does not depend on the units requested.
+    pub fn quantity(&self, units: Units) -> Option<Quantity> {
+        let unit = match &self.temperature_unit {
+            None => None,
+            Some(unit) => Some(unit.as_deref()?),
+        };
+        let scale = TemperatureScale::from_forecast_unit(unit)?;
+        let finite =
+            |units| temperature(self.temperature, scale, units).filter(|q| q.value.is_finite());
+        let (us, metric) = (finite(Units::Us)?, finite(Units::Metric)?);
+        Some(match units {
+            Units::Us => us,
+            Units::Metric => metric,
+        })
+    }
+    fn has_start(&self) -> bool {
+        timestamp(&self.start_time).is_some()
+    }
+    fn has_content(&self) -> bool {
+        self.quantity(Units::Us).is_some()
+            || nonblank(&self.short_forecast).is_some()
+            || nonblank(&self.detailed_forecast).is_some()
+    }
+}
+/// The original timestamp, unless it is missing or not RFC 3339.
+pub(crate) fn timestamp(text: &Option<String>) -> Option<&str> {
+    text.as_deref()
+        .filter(|text| DateTime::parse_from_rfc3339(text).is_ok())
+}
+/// The original text, unless it is missing or only whitespace.
+pub(crate) fn nonblank(text: &Option<String>) -> Option<&str> {
+    text.as_deref().filter(|text| !text.trim().is_empty())
 }
 /// An NWS quantitative value. The number keeps its JSON form (55 stays 55).
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -406,6 +529,55 @@ mod tests {
         assert_eq!(features[0].properties.event, None);
         assert_eq!(features[0].properties.headline.as_deref(), Some("Wind"));
         assert_eq!(features[1].properties.headline, None);
+    }
+
+    #[test]
+    fn daily_and_hourly_periods_have_their_own_usability_rules() {
+        let at = "2026-10-01T06:00:00-07:00";
+        let (neither, daily_only, both) = ((false, false), (true, false), (true, true));
+        for (period, expected) in [
+            (json!({"name": "Today", "temperature": 60}), daily_only),
+            (json!({"startTime": at, "temperature": 60}), both),
+            (json!({"startTime": at, "shortForecast": "Sunny"}), both),
+            (json!({"startTime": at, "detailedForecast": "Sunny."}), both),
+            (
+                json!({"startTime": at, "temperature": 9, "temperatureUnit": "C"}),
+                both,
+            ),
+            // Neither named nor placed in time.
+            (
+                json!({"temperature": 60, "shortForecast": "Sunny"}),
+                neither,
+            ),
+            (
+                json!({"name": " ", "startTime": "6 AM", "temperature": 60}),
+                neither,
+            ),
+            (
+                json!({"startTime": "2026-10-01T06:00:00", "temperature": 60}),
+                neither,
+            ),
+            // No content.
+            (json!({"name": "Today", "startTime": at}), neither),
+            (
+                json!({"name": "Today", "startTime": at, "shortForecast": " "}),
+                neither,
+            ),
+            (
+                json!({"startTime": at, "temperature": 290, "temperatureUnit": "K"}),
+                neither,
+            ),
+            (json!(7), neither),
+        ] {
+            let raw = json!({"properties": {"periods": [period]}});
+            let missing = |usable: bool| (!usable).then_some("usable periods");
+            let daily: DailyForecast = decode(&raw);
+            assert_eq!(daily.missing_required(&raw), missing(expected.0), "{raw}");
+            assert_eq!(daily.is_damaged(), !expected.0, "{raw}");
+            let hourly: HourlyForecast = decode(&raw);
+            assert_eq!(hourly.missing_required(&raw), missing(expected.1), "{raw}");
+            assert_eq!(hourly.is_damaged(), !expected.1, "{raw}");
+        }
     }
 
     #[test]

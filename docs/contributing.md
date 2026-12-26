@@ -23,7 +23,10 @@ PRs merge with squash only. GitHub uses the PR title as the squash commit
 subject, and the required `conventional-commits` check validates that title on
 new pushes and title edits. That workflow also checks the resulting commit on
 pushes to `main`. Release builds check the actual commit subject and run
-`just check` before packaging. Rollbacks skip the build steps and verify the
+`just check` before packaging. The browser workflow shared with CI runs in
+parallel, and a new build deploys only if both the build and browser jobs succeed.
+A browser failure fails the release run, so its artifact cannot be selected
+for rollback. Rollbacks skip the build and browser jobs and verify the
 selected prior artifact again. Keep the final squash title conventional if
 you edit it at merge time. GitHub's native commit-metadata rules require an Enterprise organization
 and are not available in this personal repository.
@@ -146,4 +149,4 @@ python3 scripts/smoke.py --url https://YOUR-SERVER --http-only --live
 
 To refresh city data, run `python3 scripts/update-cities.py`, then review the data diff and attribution in [data/SOURCE.md](../data/SOURCE.md).
 
-Browser regressions use the actual weather page and MCP explorer with API/MCP fixtures on an owned loopback server. Run `pnpm install --frozen-lockfile`, install matching browsers with `pnpm exec playwright install --with-deps chromium webkit`, then run `just check-browser`. All external requests are blocked. The suite covers desktop/mobile Chromium and WebKit; screenshots, failure traces and the HTML report are under `target/browser-test/`. Rust transport tests and opt-in live NWS checks remain separate. [ADR 0007](../adrs/adr-0007-browser-fixture-regressions.md) records the test boundary.
+Browser regressions use the actual weather page and MCP explorer with API/MCP fixtures on an owned loopback server. Run `pnpm install --frozen-lockfile`, install matching browsers with `pnpm exec playwright install --with-deps chromium webkit`, then run `just check-browser`. All external requests are blocked. The suite covers desktop/mobile Chromium and WebKit; screenshots, failure traces and the HTML report are under `target/browser-test/`. CI and new releases run the suite through [browser.yml](../.github/workflows/browser.yml) and keep this output as an artifact for seven days. Rust transport tests and opt-in live NWS checks remain separate. [ADR 0007](../adrs/adr-0007-browser-fixture-regressions.md) records the test boundary.

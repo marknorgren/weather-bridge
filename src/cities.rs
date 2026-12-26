@@ -103,7 +103,13 @@ fn normalize_words(s: &str, expand_last: bool) -> String {
     let words: Vec<String> = s
         .nfkd()
         .filter(|c| !is_combining_mark(*c))
-        .filter(|c| !matches!(c, '.' | '\'' | '\u{2019}' | '\u{2018}' | '`'))
+        // Apostrophes include the Hawaiian okina (U+02BB) and modifier apostrophe (U+02BC).
+        .filter(|c| {
+            !matches!(
+                c,
+                '.' | '\'' | '`' | '\u{2018}' | '\u{2019}' | '\u{02bb}' | '\u{02bc}'
+            )
+        })
         .map(|c| if c == '-' { ' ' } else { c })
         .collect::<String>()
         .to_lowercase()
@@ -239,7 +245,7 @@ impl Cities {
             )),
             _ => Err(Error::new(
                 ErrorCode::AmbiguousCity,
-                "Several cities share that name. Add the state or use coordinates from a choice.",
+                "Several cities share that name. Choose a match and look it up by its ID (cityId, or --city-id in the CLI). Adding a state helps only when the matches are in different states.",
             )
             .with_choices(
                 ranked
@@ -275,6 +281,41 @@ mod tests {
         let c = Cities::load().unwrap();
         assert_eq!(c.resolve("Seattle, Washington").unwrap().state, "WA");
         assert_eq!(c.resolve("San José, CA").unwrap().ascii_name, "San Jose");
+    }
+    #[test]
+    fn okina_and_modifier_apostrophes_match_like_other_apostrophes() {
+        let c = Cities::load().unwrap();
+        for mark in ['\'', '`', '\u{2018}', '\u{2019}', '\u{02bb}', '\u{02bc}'] {
+            // The index spells these two names with different marks.
+            for (name, id) in [
+                (format!("Kapa{mark}a, HI"), 5848280),
+                (format!("Ha{mark}iku, HI"), 5855252),
+            ] {
+                assert_eq!(c.resolve(&name).ok().map(|c| c.id), Some(id), "{name}");
+            }
+            // Dropping the mark must not choose between two places in one state.
+            let query = format!("Wai{mark}alua, HI");
+            let e = c.resolve(&query).unwrap_err();
+            assert_eq!(e.code, ErrorCode::AmbiguousCity, "{query}");
+            let mut ids: Vec<u64> = e.choices.unwrap().iter().map(|c| c.id).collect();
+            ids.sort();
+            assert_eq!(ids, [5854171, 5854173], "{query}");
+        }
+    }
+    #[test]
+    fn search_lists_exact_matches_first_then_population_then_id() {
+        let c = Cities::load().unwrap();
+        let found = c.search("Spring").unwrap();
+        // The exact match leads although several prefix matches are larger.
+        assert_eq!(found[0].name, "Spring");
+        assert!(found[1].population > found[0].population);
+        assert!(found[1..].iter().all(|c| c.name != "Spring"));
+        assert!(
+            found[1..]
+                .windows(2)
+                .all(|w| (w[0].population, std::cmp::Reverse(w[0].id))
+                    >= (w[1].population, std::cmp::Reverse(w[1].id)))
+        );
     }
     #[test]
     fn ambiguity_is_not_silently_guessed() {

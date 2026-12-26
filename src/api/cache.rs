@@ -124,6 +124,8 @@ mod tests {
         assert_eq!(policy(AlertsStatus::NotChecked, &[]), FRESH_REPORT);
         assert_eq!(policy(AlertsStatus::Unavailable, &[]), NO_STORE);
         for partial in [
+            Warning::ForecastIncomplete,
+            Warning::HourlyIncomplete,
             Warning::HourlyUnavailable,
             Warning::AlertsUnavailable,
             Warning::StationsUnavailable,
