@@ -24,6 +24,11 @@ const files = new Map([
     ['/assets/roberto-clemente-bridge.webp', ['web/roberto-clemente-bridge.webp', 'image/webp']],
     ['/assets/st-johns-bridge.webp', ['web/st-johns-bridge.webp', 'image/webp']],
     ['/assets/crescent-city-connection.webp', ['web/crescent-city-connection.webp', 'image/webp']],
+    ['/assets/zakim-bridge.webp', ['web/zakim-bridge.webp', 'image/webp']],
+    ['/assets/ben-franklin-bridge.webp', ['web/ben-franklin-bridge.webp', 'image/webp']],
+    ['/assets/ambassador-bridge.webp', ['web/ambassador-bridge.webp', 'image/webp']],
+    ['/assets/roebling-bridge.webp', ['web/roebling-bridge.webp', 'image/webp']],
+    ['/assets/ravenel-bridge.webp', ['web/ravenel-bridge.webp', 'image/webp']],
     ['/openapi.json', ['openapi.json', 'application/json']],
 ]);
 const server = createServer(async (request, response) => {

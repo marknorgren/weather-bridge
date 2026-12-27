@@ -9,8 +9,13 @@ type WeatherQuery = NonNullable<paths['/v1/weather']['get']['parameters']['query
 const cityArtwork = new Map([
     [4250542, '/assets/old-state-capitol.webp'], // Springfield, IL
     [4335045, '/assets/crescent-city-connection.webp'], // New Orleans, LA
+    [4508722, '/assets/roebling-bridge.webp'], // Cincinnati, OH
+    [4560349, '/assets/ben-franklin-bridge.webp'], // Philadelphia, PA
+    [4574324, '/assets/ravenel-bridge.webp'], // Charleston, SC
     [4671654, '/assets/congress-avenue-bridge.webp'], // Austin, TX
     [4887398, '/assets/dusable-bridge.webp'], // Chicago, IL
+    [4930956, '/assets/zakim-bridge.webp'], // Boston, MA
+    [4990729, '/assets/ambassador-bridge.webp'], // Detroit, MI
     [5037649, '/assets/stone-arch-bridge.webp'], // Minneapolis, MN
     [5128581, '/assets/brooklyn-bridge.webp'], // New York City, NY
     [5206379, '/assets/roberto-clemente-bridge.webp'], // Pittsburgh, PA
