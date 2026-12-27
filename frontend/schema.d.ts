@@ -25,8 +25,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Active official alerts; inspect alertsStatus
-         * @description Supply exactly one location mode: city, cityId, or both lat and lon. Fetches only NWS active alerts, independent of forecast availability. alertsStatus unavailable means alerts could not be checked, not that there are none. Cached up to 120 seconds. US/territory coverage.
+         * Check active NWS alerts
+         * @description Choose city, cityId, or both lat and lon. Try `?cityId=5809844`. This check works independently of the forecast. Only an empty list with alertsStatus checked means no active alerts. With unavailable, the check failed. In MCP use `get_active_alerts` with the same arguments.
          */
         get: operations["getActiveAlerts"];
         put?: never;
@@ -44,7 +44,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search US city names or prefixes; optional state qualifier */
+        /**
+         * Find a city by name or prefix
+         * @description Try `?q=Spring` or include a state, as in `?q=Springfield%2C+IL`. The local GeoNames index returns choices without contacting NWS. Use the selected id as cityId. In MCP call `search_cities` with query in place of q.
+         */
         get: operations["searchCities"];
         put?: never;
         post?: never;
@@ -62,8 +65,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Next 24 hourly forecast periods
-         * @description Supply exactly one location mode: city, cityId, or both lat and lon. Fetches only the NWS grid lookup and hourly forecast; alerts are not checked (alertsStatus is not-checked). Hourly data are cached up to 120 seconds and grid lookups up to six hours. US/territory coverage.
+         * Get up to 24 hourly forecasts
+         * @description Choose city, cityId, or both lat and lon. Try `?lat=47.6062&lon=-122.3321`. Only the NWS grid and hourly forecast are fetched. Read each startsAt and check warnings for missing hours. alertsStatus is not-checked. In MCP use `get_hourly_forecast` with the same arguments.
          */
         get: operations["getHourlyForecast"];
         put?: never;
@@ -83,7 +86,7 @@ export interface paths {
         };
         /**
          * Weather by city or coordinates
-         * @description Supply exactly one location mode: city, cityId, or both lat and lon. Forecasts, observations and alerts are cached up to 120 seconds and NWS grid lookups up to six hours; city centers approximate a point. US/territory coverage.
+         * @description Choose city, cityId, or both lat and lon. Try `?city=Seattle%2C+WA`. For an ambiguous name, show the choices and retry with the selected ID, for example `?cityId=5809844&units=metric`. City centers approximate a point. Check current.stale, alertsStatus and warnings before presenting a report. In MCP use `get_weather` with the same arguments.
          */
         get: operations["getWeather"];
         put?: never;
@@ -202,7 +205,7 @@ export interface components {
         /** @description Each code has one HTTP status: INVALID_LOCATION 400, FORBIDDEN 403, CITY_NOT_FOUND 404, AMBIGUOUS_CITY 409, REQUEST_TOO_LARGE 413, OUTSIDE_COVERAGE 422, UPSTREAM_UNAVAILABLE 502, BUSY 503, UPSTREAM_TIMEOUT 504. */
         ErrorCode: "INVALID_LOCATION" | "CITY_NOT_FOUND" | "AMBIGUOUS_CITY" | "OUTSIDE_COVERAGE" | "UPSTREAM_UNAVAILABLE" | "UPSTREAM_TIMEOUT" | "BUSY" | "FORBIDDEN" | "REQUEST_TOO_LARGE";
         ErrorObject: {
-            /** @description Candidates for AMBIGUOUS_CITY and suggestions for CITY_NOT_FOUND; otherwise null. */
+            /** @description Exact matches for AMBIGUOUS_CITY, suggestions for CITY_NOT_FOUND, otherwise null. Ask which place the user means. Replace city with the selected choice's numeric id as cityId and retry. */
             choices: components["schemas"]["City"][] | null;
             code: components["schemas"]["ErrorCode"];
             detail: string;
@@ -433,13 +436,13 @@ export interface operations {
             query?: {
                 /** @description Exact city name, optionally qualified with state, e.g. Seattle, WA. Ambiguous names return choices. */
                 city?: string;
-                /** @description GeoNames city ID from search_cities. Alternative to city or coordinates. */
+                /** @description Use the numeric id of a city from a search result or error choice. Omit city, lat and lon. */
                 cityId?: number;
                 /** @description Latitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lat?: number;
                 /** @description Longitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lon?: number;
-                /** @description Unit system for numeric temperatures and winds. */
+                /** @description Numeric temperature and wind units. Defaults to us (°F and mph). Use metric for °C and km/h. NWS text retains its original units. */
                 units?: "us" | "metric";
             };
             header?: never;
@@ -484,7 +487,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Ambiguous city (AMBIGUOUS_CITY); select one of choices */
+            /** @description Ambiguous city (AMBIGUOUS_CITY). Show errors[0].choices to the user. Retry with the selected id as cityId and omit city. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -603,13 +606,13 @@ export interface operations {
             query?: {
                 /** @description Exact city name, optionally qualified with state, e.g. Seattle, WA. Ambiguous names return choices. */
                 city?: string;
-                /** @description GeoNames city ID from search_cities. Alternative to city or coordinates. */
+                /** @description Use the numeric id of a city from a search result or error choice. Omit city, lat and lon. */
                 cityId?: number;
                 /** @description Latitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lat?: number;
                 /** @description Longitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lon?: number;
-                /** @description Unit system for numeric temperatures and winds. */
+                /** @description Numeric temperature and wind units. Defaults to us (°F and mph). Use metric for °C and km/h. NWS text retains its original units. */
                 units?: "us" | "metric";
             };
             header?: never;
@@ -654,7 +657,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Ambiguous city (AMBIGUOUS_CITY); select one of choices */
+            /** @description Ambiguous city (AMBIGUOUS_CITY). Show errors[0].choices to the user. Retry with the selected id as cityId and omit city. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -715,13 +718,13 @@ export interface operations {
             query?: {
                 /** @description Exact city name, optionally qualified with state, e.g. Seattle, WA. Ambiguous names return choices. */
                 city?: string;
-                /** @description GeoNames city ID from search_cities. Alternative to city or coordinates. */
+                /** @description Use the numeric id of a city from a search result or error choice. Omit city, lat and lon. */
                 cityId?: number;
                 /** @description Latitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lat?: number;
                 /** @description Longitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals. */
                 lon?: number;
-                /** @description Unit system for numeric temperatures and winds. */
+                /** @description Numeric temperature and wind units. Defaults to us (°F and mph). Use metric for °C and km/h. NWS text retains its original units. */
                 units?: "us" | "metric";
             };
             header?: never;
@@ -766,7 +769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Ambiguous city (AMBIGUOUS_CITY); select one of choices */
+            /** @description Ambiguous city (AMBIGUOUS_CITY). Show errors[0].choices to the user. Retry with the selected id as cityId and omit city. */
             409: {
                 headers: {
                     [name: string]: unknown;

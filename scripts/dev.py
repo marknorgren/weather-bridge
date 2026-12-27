@@ -13,7 +13,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATED = {"openapi.json", "frontend/schema.d.ts", "web/weather.js"}
+GENERATED = {"openapi.json", "frontend/schema.d.ts", "web/weather.js", "web/ask.js"}
 ROOT_INPUTS = {
     "build.rs",
     "tsconfig.json",
@@ -25,7 +25,7 @@ ROOT_INPUTS = {
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
 }
-SOURCE_SUFFIXES = {".rs", ".ts", ".js", ".mjs", ".html", ".json"}
+SOURCE_SUFFIXES = {".rs", ".ts", ".js", ".mjs", ".html", ".css", ".svg", ".json"}
 SOURCE_DIRECTORIES = ("src", "examples", "tests/common", "frontend", "web")
 BUILD_COMMANDS = (
     ("OpenAPI", ["cargo", "run", "--locked", "--example", "export-openapi", "--", "openapi.json"]),

@@ -1,5 +1,32 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>REST reference · Weather Bridge</title><link rel="stylesheet" href="styles.css"></head><body><a class="skip" href="#app">Skip to API reference</a><header><a class="brand" href="index.html">weather bridge <span>/ docs</span></a><nav aria-label="Documentation"><a href="index.html">Start here</a><a href="rest.html" aria-current="page">REST reference</a><a href="mcp.html">MCP guide</a><a href="architecture/">Architecture</a><a href="@@API@@/developer#mcp">MCP tool explorer ↗</a></nav></header><aside class="reference-banner"><p>Send requests from this page to the live API, or copy the examples. <a href="openapi.json">Download OpenAPI JSON</a>.</p></aside><main id="app"></main><div id="load-status" role="status">Loading the REST reference…</div><script src="scalar-1.72.1.js"></script><script>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>REST reference · Weather Bridge · Marked Systems</title>
+    <meta name="description" content="Inspect and try the Weather Bridge REST API using the generated OpenAPI contract.">
+    <link rel="icon" type="image/svg+xml" href="mark.svg">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header>
+    <a class="brand" href="index.html">
+        <img src="mark.svg" width="38" height="38" alt="">
+        Weather Bridge <span>/ Docs</span>
+    </a>
+    <nav aria-label="Documentation">
+        <a href="index.html">Start here</a>
+        <a href="rest.html" aria-current="page">REST reference</a>
+        <a href="mcp.html">MCP guide</a>
+        <a href="architecture/">Architecture</a>
+        <a href="@@API@@/developer#rest">Explorer ↗</a>
+    </nav>
+</header>
+<aside class="reference-banner"><p>Requests here call the live API. <a href="openapi.json">Download OpenAPI JSON</a> or <a href="@@API@@/developer#mcp">try the MCP tools ↗</a>.</p></aside>
+<main id="app"></main>
+<div id="load-status" role="status">Loading the REST reference…</div>
+<script src="scalar-1.72.1.js"></script><script>
 try {
   Scalar.createApiReference('#app', {
     url: 'openapi.json', theme: 'none', withDefaultFonts: false,
@@ -8,7 +35,7 @@ try {
     agent: {disabled: true}, telemetry: false, persistAuth: false,
     showDeveloperTools: 'never', hideClientButton: true,
     servers: [{url: '@@API@@', description: 'Public Weather Bridge demo (AWS)'}],
-    customCss: ':root { --scalar-font: "Avenir Next", "Trebuchet MS", sans-serif; --scalar-color-accent: #79cbea; } .dark-mode { --scalar-background-1: #102330; --scalar-background-2: #132b3b; --scalar-background-3: #193546; --scalar-color-1: #e6f0f5; --scalar-color-2: #9fb5c3; --scalar-color-3: #9fb5c3; --scalar-border-color: #2b4353; --scalar-color-accent: #79cbea; }',
+    customCss: ':root { --scalar-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; --scalar-color-accent: #007346; } .dark-mode { --scalar-background-1: #101113; --scalar-background-2: #191b1d; --scalar-background-3: #202624; --scalar-color-1: #ececea; --scalar-color-2: #b4bbb9; --scalar-color-3: #b4bbb9; --scalar-border-color: #34383a; --scalar-color-accent: #4ed697; }',
   });
   document.getElementById('load-status').hidden = true;
 } catch (_) {

@@ -388,6 +388,25 @@ test('an invalid report time zone falls back to UTC and polling continues', asyn
     assert.equal(b.pending.length, 3);
 });
 
+test('the header artwork follows the resolved city ID', async () => {
+    const b = page();
+    b.nodes.get('city').value = 'Minneapolis';
+    b.nodes.get('search').trigger('submit');
+    const data = report('checked');
+    data.location = { ...data.location, name: 'Minneapolis, MN', cityId: 5037649 };
+    b.pending[0].resolve(json({ data }));
+    await tick();
+    const art = b.nodes.get('city-art');
+    assert.equal(art.hidden, false);
+    assert.equal(art.attributes.get('src'), '/assets/stone-arch-bridge.webp');
+
+    b.nodes.get('search').trigger('submit');
+    data.location = { ...data.location, name: 'Minneapolis, KS', cityId: 4275586 };
+    b.pending[1].resolve(json({ data }));
+    await tick();
+    assert.equal(art.hidden, true);
+});
+
 test('a degraded refresh displays unavailable alerts rather than an all-clear', async () => {
     const b = await startFresh();
     await b.advance(120000);
@@ -605,6 +624,12 @@ async function chart(hourly) {
         dots: tagged('circle', 'cx').map(Number),
     };
 }
+
+test('a single hourly period displays its values without implying a temperature trend', async () => {
+    const { cells, dots } = await chart([hour(0)]);
+    assert.deepEqual(cells, ['8 PM 60°']);
+    assert.deepEqual(dots, []);
+});
 
 test('a complete day of hours draws one line through every third hour', async () => {
     const { cells, lines, areas, dots } = await chart(day.map((offset) => hour(offset)));

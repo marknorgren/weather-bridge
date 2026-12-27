@@ -99,7 +99,7 @@ pub struct ErrorObject {
     pub status: String,
     pub code: ErrorCode,
     pub detail: String,
-    #[schemars(extend("description" = "Candidates for AMBIGUOUS_CITY and suggestions for CITY_NOT_FOUND; otherwise null."))]
+    #[schemars(extend("description" = "Exact matches for AMBIGUOUS_CITY, suggestions for CITY_NOT_FOUND, otherwise null. Ask which place the user means. Replace city with the selected choice's numeric id as cityId and retry."))]
     pub choices: Option<Vec<City>>,
 }
 impl Error {

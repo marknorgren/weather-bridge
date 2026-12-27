@@ -194,16 +194,32 @@ class Smoke:
         assert self.request("/healthz")[1]["status"] == "ok"
         pages = [
             ("/", "/assets/weather.js"),
+            ("/", "/ask"),
+            ("/ask", "/assets/ask.js"),
+            ("/ask", "Human answer"),
+            ("/assets/ask.js", "tools/call"),
+            ("/assets/ask.css", ".comparison"),
+            ("/assets/mcp.js", "tools/list"),
+            ("/developer", "/assets/developer.js"),
+            ("/assets/developer.js", "./mcp.js"),
             ("/developer", "MCP tools"),
             ("/developer", "REST reference"),
             ("/assets/weather.js", "/v1/weather"),
             ("/assets/developer.js", "tools/call"),
+            ("/assets/developer.js", "./requests.js"),
+            ("/assets/requests.js", "tools/call"),
+            ("/assets/bridge.css", ".quickstart"),
+            ("/assets/mark.svg", "<svg"),
         ]
         for path, marker in pages:
             with urllib.request.urlopen(self.args.url + path, timeout=5) as response:
                 assert response.status == 200 and marker in response.read().decode(), path
                 if path.endswith(".js"):
                     assert "javascript" in response.headers["Content-Type"]
+                if path.endswith(".css"):
+                    assert response.headers.get_content_type() == "text/css", path
+                if path.endswith(".svg"):
+                    assert response.headers.get_content_type() == "image/svg+xml", path
         for path in ["/docs/rest", "/assets/reference.js", "/assets/scalar-1.72.1.js"]:
             try:
                 urllib.request.urlopen(self.args.url + path, timeout=5)
@@ -211,7 +227,7 @@ class Smoke:
             except urllib.error.HTTPError as error:
                 assert error.code == 404, path
 
-        for path in ["/", "/developer"]:
+        for path in ["/", "/ask", "/developer"]:
             headers, page = self.raw(path)
             self.baseline(headers, path)
             csp = headers["Content-Security-Policy"]

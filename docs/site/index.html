@@ -1,8 +1,120 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Weather Bridge developer docs: city-based US weather through REST and MCP, built in Rust."><title>Weather Bridge · Developer docs</title><link rel="stylesheet" href="styles.css"></head><body>
-<a class="skip" href="#main">Skip to content</a><header><a class="brand" href="index.html">weather bridge <span>/ docs</span></a><nav aria-label="Documentation"><a href="index.html" aria-current="page">Start here</a><a href="rest.html">REST reference</a><a href="mcp.html">MCP guide</a><a href="architecture/">Architecture</a><a href="@@API@@/">Live weather ↗</a></nav></header>
-<main class="wrap" id="main"><section class="hero"><div><div class="eyebrow">US weather API / Built in Rust</div><h1>Weather by city name,<br>for apps and agents.</h1><p class="lead">Send a US city name and get National Weather Service observations, forecasts and alerts. Use the REST API or four read-only MCP tools. No API key needed.</p><div class="actions"><a class="button" href="rest.html">Explore the REST API →</a><a class="button secondary" href="mcp.html">Connect an MCP client</a></div></div><div class="terminal"><div class="eyebrow">Your first request</div><pre id="first-request">curl '@@API@@/v1/weather?city=Seattle%2C%20WA'</pre><button class="copy" data-copy="first-request">Copy request</button><p>Observations, forecasts and alerts,<br>with source details and alert-check status.</p></div></section>
-<section class="grid" aria-label="Getting started"><article><div class="number">01 / FIND A PLACE</div><h3>Use a name, ID, or point</h3><p>Start with <code>Seattle, WA</code>. Search for the exact city name. If several places match, you get a list of choices to show the user.</p><a href="rest.html">Location parameters →</a></article><article><div class="number">02 / READ THE SOURCE</div><h3>Know what you're showing</h3><p>Current weather is a station observation. Forecasts are predictions. Each response says how fresh the data is, what is missing, and whether the alert check failed.</p><a href="#semantics">Response semantics →</a></article><article><div class="number">03 / ADD AN AGENT</div><h3>The same data through MCP</h3><p>Agents can search cities and get weather, hourly forecasts and NWS alerts, with typed arguments and structured results.</p><a href="mcp.html">Tools and setup →</a></article></section>
-<section class="prose" id="semantics"><h2>What a response contains</h2><p>Success returns <code>{"data": …, "meta": …}</code> with attribution. Errors return <code>{"errors": […]}</code>. Pass exactly one location: <code>city</code>, <code>cityId</code>, or both <code>lat</code> and <code>lon</code>. Add <code>units=us</code> or <code>units=metric</code>.</p><ul><li><code>current</code> is a station observation or null. Check <code>observedAt</code>, <code>ageSeconds</code>, and <code>stale</code>; observations older than two hours are stale.</li><li><code>forecast</code> has up to 14 periods; <code>hourly</code> has up to 24. NWS forecast text keeps its original units.</li><li><code>alertsStatus: "unavailable"</code> means alerts could not be checked. An empty list with <code>alertsStatus: "checked"</code> means none are active; with <code>unavailable</code>, the result is unknown.</li><li><code>assembledAt</code> is when the report was built, not when the data were observed. Upstream data are cached for up to 120 seconds.</li></ul><div class="note">Coverage: the US and territories that NWS covers. A city forecast is for the city center, and the nearest station may be several kilometers away. This public demo has usage limits and no uptime guarantee.</div></section>
-<section class="section prose"><h2>Try it live</h2><p>The REST reference calls the live API from this site. To try the MCP tools, open the MCP tool explorer.</p><div class="actions"><a class="button" href="rest.html">Try the REST API →</a><a class="button secondary" href="@@API@@/developer#mcp">Open the MCP tool explorer ↗</a></div><p><a href="openapi.json">Download the OpenAPI 3.1 specification</a></p></section></main>
-<footer>Weather: <a href="https://www.weather.gov/documentation/services-web-api">National Weather Service</a> · Cities: <a href="https://www.geonames.org/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Code: MIT · No endorsement implied.</footer><script src="site.js"></script></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Developer guide · Weather Bridge · Marked Systems</title>
+    <meta name="description" content="Use Weather Bridge with REST and MCP, resolve ambiguous names and interpret partial weather reports.">
+    <link rel="icon" type="image/svg+xml" href="mark.svg">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+    <a class="brand" href="index.html">
+        <img src="mark.svg" width="38" height="38" alt="">
+        Weather Bridge <span>/ Docs</span>
+    </a>
+    <nav aria-label="Documentation">
+        <a href="index.html" aria-current="page">Start here</a>
+        <a href="rest.html">REST reference</a>
+        <a href="mcp.html">MCP guide</a>
+        <a href="architecture/">Architecture</a>
+        <a href="@@API@@/developer#rest">Explorer ↗</a>
+    </nav>
+</header>
+<main class="wrap" id="main">
+    <section class="hero">
+        <div>
+            <div class="eyebrow">Developer guide</div>
+            <h1>Weather for apps<br>and <em>agents</em></h1>
+            <p class="lead">Get a station observation, forecast and active alerts in one call. Weather Bridge serves U.S. weather over REST and MCP without an API key.</p>
+            <div class="actions">
+                <a class="button" href="rest.html">Explore REST →</a>
+                <a class="button secondary" href="mcp.html">Connect an MCP client</a>
+            </div>
+            <p><a href="@@API@@/ask">Ask a weather question ↗</a> to see the answer, the MCP calls and the equivalent REST requests side by side.</p>
+        </div>
+        <div class="terminal">
+            <div class="eyebrow">First request · Seattle, WA</div>
+            <pre id="first-request">curl --get '@@API@@/v1/weather' \
+  --data-urlencode 'city=Seattle, WA' \
+  --data-urlencode 'units=us'</pre>
+            <button class="copy" data-copy="first-request">Copy request</button>
+            <a href="@@API@@/developer#rest?tool=get_weather&amp;city=Seattle%2C+WA">Open in explorer ↗</a>
+        </div>
+    </section>
+    <section class="section">
+        <h2>Choose an operation</h2>
+        <p>Open either side of a pair to try it. Switching interfaces in the explorer keeps the same form inputs.</p>
+        <table id="operations">
+            <thead><tr><th scope="col">What you need</th><th scope="col">REST</th><th scope="col">MCP</th></tr></thead>
+            <tbody>
+                <tr>
+                    <th scope="row">Full weather report</th>
+                    <td><a href="@@API@@/developer#rest?tool=get_weather"><code>GET /v1/weather</code></a></td>
+                    <td><a href="@@API@@/developer#mcp?tool=get_weather"><code>get_weather</code></a></td>
+                </tr>
+                <tr>
+                    <th scope="row">Up to 24 hourly forecasts</th>
+                    <td><a href="@@API@@/developer#rest?tool=get_hourly_forecast"><code>GET /v1/forecast/hourly</code></a></td>
+                    <td><a href="@@API@@/developer#mcp?tool=get_hourly_forecast"><code>get_hourly_forecast</code></a></td>
+                </tr>
+                <tr>
+                    <th scope="row">Alerts, even during a forecast outage</th>
+                    <td><a href="@@API@@/developer#rest?tool=get_active_alerts"><code>GET /v1/alerts</code></a></td>
+                    <td><a href="@@API@@/developer#mcp?tool=get_active_alerts"><code>get_active_alerts</code></a></td>
+                </tr>
+                <tr>
+                    <th scope="row">City matches from the local index</th>
+                    <td><a href="@@API@@/developer#rest?tool=search_cities"><code>GET /v1/cities</code></a></td>
+                    <td><a href="@@API@@/developer#mcp?tool=search_cities"><code>search_cities</code></a></td>
+                </tr>
+            </tbody>
+        </table>
+        <p>Pass a <code>city</code>, a <code>cityId</code>, or both <code>lat</code> and <code>lon</code>. Numeric values use <code>us</code> (°F and mph) by default. Choose <code>metric</code> for °C and km/h. NWS text keeps its original wording and units.</p>
+    </section>
+    <section class="section walkthrough">
+        <div>
+            <div class="eyebrow">Worked example</div>
+            <h2>Which Springfield?</h2>
+            <p>Ask for <code>city=Springfield</code>. REST returns HTTP 409. MCP marks the tool result with <code>isError</code>. Both give you <code>AMBIGUOUS_CITY</code> and a list of places in <code>errors[0].choices</code>.</p>
+            <p>Show the choices. If the user picks Springfield, Illinois, replace the name with that choice’s <code>id</code> as <code>cityId</code>. Keep the requested units.</p>
+        </div>
+        <div>
+            <a href="@@API@@/developer#rest?tool=get_weather&amp;city=Springfield&amp;units=metric">Try the ambiguous name ↗</a>
+            <pre id="retry-request">curl '@@API@@/v1/weather?cityId=4250542&amp;units=metric'</pre>
+            <button class="copy" data-copy="retry-request">Copy retry</button>
+            <a href="mcp.html#location">See the agent flow →</a>
+        </div>
+    </section>
+    <section class="section" id="semantics">
+        <h2>Read the result</h2>
+        <p>A successful response contains <code>data</code> and attribution in <code>meta</code>. Check <code>data.warnings</code> for missing sources. With MCP, read this object from <code>result.structuredContent</code>.</p>
+        <div class="grid">
+            <article>
+                <h3>Observation</h3>
+                <p>Use <code>current.observedAt</code>, <code>ageSeconds</code> and <code>stale</code>. An observation over two hours old is stale. A null <code>current</code> means no observation was available.</p>
+            </article>
+            <article>
+                <h3>Forecast</h3>
+                <p>Read the name and start time on each period. The summary describes the first usable period. Missing hours leave gaps. <code>assembledAt</code> tells you when the report was built.</p>
+            </article>
+            <article>
+                <h3>Alerts</h3>
+                <p>Only an empty list with <code>alertsStatus</code> set to <code>checked</code> means no active alerts. With <code>unavailable</code> the check failed. Hourly forecasts say <code>not-checked</code>.</p>
+            </article>
+        </div>
+        <p class="note">Coverage includes the U.S. and supported territories. A city lookup uses its center and a nearby station. Weather sources can be cached for up to two minutes. The public demo has usage limits and no uptime guarantee.</p>
+        <a href="openapi.json">OpenAPI 3.1 specification</a> · <a href="@@API@@/">Weather page ↗</a>
+    </section>
+</main>
+<footer>
+    <a href="https://markedsystems.com/">Marked Systems</a>
+    <div>Weather from the <a href="https://www.weather.gov/documentation/services-web-api">National Weather Service</a> · Cities from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) · <a href="https://github.com/marknorgren/weather-bridge">MIT code</a></div>
+    <span>No endorsement implied.</span>
+</footer>
+<div id="copy-status" role="status"></div>
+<script src="site.js"></script>
+</body>
+</html>

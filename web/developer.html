@@ -1,5 +1,155 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weather Bridge — Developer</title><style>
-:root{color-scheme:dark;--ink:#e6f0f5;--muted:#9fb5c3;--line:#2b4353;--blue:#79cbea;--surface:#132b3b;--raised:#193546}*{box-sizing:border-box}body{margin:0;background:#102330;color:var(--ink);font-family:"Avenir Next","Trebuchet MS",sans-serif}a{color:var(--blue)}button,input,select,textarea{font:inherit}button{cursor:pointer}a,button,input,select,textarea{outline-offset:4px}header{display:flex;justify-content:space-between;align-items:center;padding:20px 32px;border-bottom:1px solid var(--line)}header a{text-decoration:none}.brand{font-size:19px;font-weight:750;letter-spacing:-.5px}.intro{padding:25px 32px 0;display:flex;align-items:end;justify-content:space-between;gap:25px}h1{font:400 36px Georgia,serif;letter-spacing:-1px;margin:0 0 8px}.intro p{font-size:13px;color:var(--muted);margin:0;line-height:1.6}.links{display:flex;gap:20px;font-size:12px;flex-wrap:wrap}nav.tabs{display:flex;gap:5px;padding:23px 32px 0;border-bottom:1px solid var(--line)}.tab{border:0;background:transparent;color:var(--muted);padding:12px 18px;border-bottom:3px solid transparent;font-weight:700;font-size:14px}.tab[aria-selected=true]{border-bottom-color:var(--blue);color:var(--ink)}#rest-panel{max-width:760px;padding:28px 32px}#rest-panel p{color:var(--muted);font-size:14px;line-height:1.65;margin:0 0 16px}#rest-panel .actions{flex-wrap:wrap}.primary{display:inline-block;text-decoration:none}#mcp-panel{max-width:1200px;margin:auto;padding:28px 32px}.tools-layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:30px}.tool-list{display:flex;flex-direction:column;gap:9px}.tool-button{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;color:var(--ink);overflow-wrap:anywhere}.tool-button[aria-pressed=true]{border:2px solid var(--blue);background:var(--raised);padding:15px}.tool-button strong{font:12px Menlo,monospace}.tool-button span{display:block;color:var(--muted);font-size:11px;margin-top:7px}.tool-main{min-width:0}h2{font-size:22px;margin:0 0 12px;overflow-wrap:anywhere}.description{color:var(--muted);line-height:1.65;font-size:14px;margin:0 0 20px}.hint{background:var(--raised);padding:12px 15px;border-radius:8px;font-size:12px;line-height:1.6;margin-bottom:20px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.field label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}.field input,.field select,textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:11px;background:var(--surface);color:var(--ink)}.field small{display:block;font-size:11px;line-height:1.5;margin-top:5px;color:var(--muted)}.actions{display:flex;align-items:center;gap:16px;margin:20px 0}.primary{border:0;border-radius:8px;background:var(--blue);color:#102330;padding:13px 20px;font-weight:700}.primary:disabled{opacity:.6}.status{font-size:12px;color:var(--muted)}.error{color:#ffb69f}details{margin:18px 0;font-size:12px}summary{cursor:pointer;font-weight:700}pre{background:#0b1c28;color:#d6eef5;padding:18px;border-radius:9px;font:12px/1.6 Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto}textarea{font:12px/1.6 Menlo,monospace;min-height:110px;margin-top:12px}.setup{border-top:1px solid var(--line);padding-top:22px;margin-top:30px}.setup p{color:var(--muted);font-size:12px;line-height:1.6}footer{padding:20px 32px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}[hidden]{display:none!important}@media(max-width:760px){header,.intro{padding:20px}.intro{display:block}.links{margin-top:16px}nav.tabs{padding-left:20px}.tools-layout{grid-template-columns:1fr;gap:24px}.tool-list{display:grid;grid-template-columns:1fr 1fr}#mcp-panel,#rest-panel{padding:24px 20px}.fields{grid-template-columns:1fr}h1{font-size:31px}}
-</style></head><body><header><a class="brand" href="/">weather bridge <span style="color:var(--muted);font-weight:400">/ developer</span></a><a href="/">← Weather explorer</a></header><section class="intro"><div><h1>Weather Bridge for developers</h1><p>Read the REST reference, or try the same weather service as MCP tools. No API key needed.</p></div><div class="links"><a href="/openapi.json">OpenAPI JSON ↗</a><a href="@@DOCS_URL@@">Developer docs ↗</a></div></section><nav class="tabs" role="tablist" aria-label="Developer interfaces"><button id="rest-tab" class="tab" role="tab" aria-selected="true" aria-controls="rest-panel">REST reference</button><button id="mcp-tab" class="tab" role="tab" aria-selected="false" aria-controls="mcp-panel" tabindex="-1">MCP tools</button></nav>
-<section id="rest-panel" role="tabpanel" aria-labelledby="rest-tab"><h2>REST reference</h2><p>The REST reference lives with the developer docs on GitHub Pages. Its request button calls this API directly, because the read-only <code>/v1</code> endpoints allow cross-origin requests.</p><p>The OpenAPI 3.1 document describes every query, response and error. Generate a client from it, or import it into your API tool.</p><div class="actions"><a class="primary" href="@@DOCS_URL@@rest.html">Open the REST reference ↗</a><a href="/openapi.json">OpenAPI JSON</a></div></section>
-<section id="mcp-panel" role="tabpanel" aria-labelledby="mcp-tab" hidden><p id="connection" class="status" role="status">Connecting to the MCP server…</p><div class="tools-layout"><aside><div class="tool-list" id="tool-list" aria-label="Available MCP tools"></div></aside><div class="tool-main" id="tool-main" hidden><h2 id="tool-name"></h2><p id="tool-description" class="description"></p><div class="hint" id="location-hint" hidden>Choose one location: a city name, a city ID, or both coordinates. Try <strong>Seattle, WA</strong>. If a name is ambiguous, use search_cities to find the right city ID.</div><form id="tool-form"><div class="field" id="location-mode-field" hidden><label for="location-mode">Location type</label><select id="location-mode"><option value="city">City name</option><option value="cityId">City ID</option><option value="coordinates">Coordinates</option></select><small>Only the selected location fields are sent.</small></div><div class="fields" id="fields" style="margin-top:16px"></div><details><summary>Use JSON arguments instead</summary><p>When checked, this editor replaces the form fields.</p><label><input type="checkbox" id="use-json"> Use JSON editor</label><textarea id="arguments" aria-label="JSON tool arguments" spellcheck="false"></textarea></details><div class="actions"><button id="run-tool" class="primary">Run tool ↗</button><span id="call-status" class="status" role="status" aria-live="polite"></span></div></form><details><summary>Tool schema from this server</summary><pre id="schema"></pre></details><h3 id="result-title" hidden>Result</h3><pre id="result" hidden aria-label="MCP tool result" tabindex="0"></pre><details id="request-details" hidden><summary>JSON-RPC request</summary><pre id="request"></pre></details></div></div><div class="setup"><h3>Connect your MCP client</h3><p>Streamable HTTP endpoint: <a id="endpoint"></a><br>Local stdio setup (replace the binary path with your checkout):</p><pre>{"mcpServers":{"weather-bridge":{"command":"/absolute/path/to/weather-bridge/target/debug/weather-bridge","args":["mcp"]}}}</pre><p>This page loads the tools and schemas live with tools/list, and the form sends tools/call to the same endpoint your client uses.</p></div></section><footer>Weather from the National Weather Service. City data from GeoNames (CC BY 4.0). The REST reference on GitHub Pages uses the MIT-licensed Scalar API Reference.</footer><script src="/assets/developer.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>API explorer · Weather Bridge · Marked Systems</title>
+    <meta name="description" content="Explore Weather Bridge with a REST request or an MCP tool call. Inspect live schemas, resolve ambiguous cities and copy working requests.">
+    <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+    <link rel="stylesheet" href="/assets/bridge.css">
+</head>
+<body>
+<a class="skip" href="#interfaces">Skip to explorer</a>
+<header class="masthead">
+    <div class="wrap mast">
+        <a class="brand" href="https://markedsystems.com/">
+            <img src="/assets/mark.svg" width="38" height="38" alt="">
+            Marked Systems
+        </a>
+        <nav aria-label="Main">
+            <a href="/">Weather</a>
+            <a href="/ask">Ask</a>
+            <a href="/developer" aria-current="page">Explorer</a>
+            <a href="@@DOCS_URL@@">Docs <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+            <a href="/openapi.json">OpenAPI <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </nav>
+    </div>
+</header>
+<main class="wrap explorer">
+    <div class="explorer-title">
+        <div>
+            <a href="/" class="eyebrow"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17.5 19H7a5 5 0 1 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1-.5 8Z"/></svg> Weather Bridge</a>
+            <h1>API explorer</h1>
+            <p class="lead">Try a request, then switch interfaces with the same inputs.</p>
+        </div>
+        <div class="guides">
+            <a href="@@DOCS_URL@@rest.html">REST reference <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+            <a href="@@DOCS_URL@@mcp.html">MCP guide <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </div>
+    </div>
+    <div class="interfaces" id="interfaces">
+        <div class="switcher" role="tablist" aria-label="Developer interfaces">
+            <button id="rest-tab" role="tab" aria-selected="true" aria-controls="rest-panel"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10 0 5-5-5-5m-3-3-4 16"/></svg> REST API</button>
+            <button id="mcp-tab" role="tab" aria-selected="false" aria-controls="mcp-panel" tabindex="-1"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 12 9-9a3 3 0 0 1 4 4L8 14m1-1 7-7a3 3 0 0 1 4 4L10 20l2 2M5 17l4-4"/></svg> MCP tools</button>
+        </div>
+        <div class="connect">
+            <span id="connection" class="status" role="status"></span>
+            <button id="retry" hidden>Retry</button>
+        </div>
+    </div>
+    <noscript>Enable JavaScript to send requests, or read the <a href="@@DOCS_URL@@">interface guides</a>.</noscript>
+    <section id="rest-panel" role="tabpanel" aria-labelledby="rest-tab">
+        <!-- The same controls render the appropriate live schema for either interface. -->
+        <div id="workspace" hidden>
+            <div class="operation-list" id="tool-list" role="group" aria-label="Available operations"></div>
+            <div class="workbench">
+                <div class="editor">
+                    <div class="operation-name"><span id="method">GET</span><h2 id="tool-name"></h2></div>
+                    <p id="tool-description"></p>
+                    <form id="tool-form">
+                        <div class="field" id="location-mode-field" hidden>
+                            <label for="location-mode">Location type</label>
+                            <select id="location-mode">
+                                <option value="city">City name</option>
+                                <option value="cityId">City ID</option>
+                                <option value="coordinates">Coordinates</option>
+                            </select>
+                        </div>
+                        <div id="fields" class="fields"></div>
+                        <details id="json-editor" hidden>
+                            <summary>Use JSON arguments instead</summary>
+                            <label><input type="checkbox" id="use-json"> Use JSON editor</label>
+                            <p class="note">Overrides the form for this tool. Switching operations restores the form values.</p>
+                            <textarea id="arguments" aria-label="JSON tool arguments" spellcheck="false"></textarea>
+                        </details>
+                        <div class="run">
+                            <button type="submit" id="run-tool" class="primary"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6.5 4 13 8-13 8Z"/></svg><span id="run-label">Run request</span></button>
+                            <button id="ambiguity" type="button">Try Springfield</button>
+                        </div>
+                        <div id="call-status" class="status" role="status"></div>
+                        <button type="button" id="view-response" hidden>View response</button>
+                    </form>
+                    <details class="schema">
+                        <summary id="schema-label">Operation schema</summary>
+                        <pre id="schema" tabindex="0" aria-labelledby="schema-label"></pre>
+                    </details>
+                </div>
+                <div class="exchange">
+                    <section class="console" id="request-details" aria-labelledby="request-title" hidden>
+                        <div class="console-head">
+                            <h3 id="request-title">Request</h3>
+                            <button class="copy" data-copy="request" aria-label="Copy request"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg> Copy</button>
+                        </div>
+                        <pre id="request" tabindex="0" aria-labelledby="request-title"></pre>
+                    </section>
+                    <section class="response" aria-labelledby="result-title">
+                        <div class="row">
+                            <h3 id="result-title" tabindex="-1">Response</h3>
+                            <button class="copy" id="result-copy" hidden data-copy="result" aria-label="Copy response"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg> Copy</button>
+                        </div>
+                        <p class="note" id="waiting">Run the request to inspect the response.</p>
+                        <div id="response-meta" class="note"></div>
+                        <div id="insight"></div>
+                        <label id="full-message" hidden><input id="rpc" type="checkbox"> Full JSON-RPC response</label>
+                        <pre id="result" aria-label="Structured result" tabindex="0" hidden></pre>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </section>
+    <section id="mcp-panel" role="tabpanel" aria-labelledby="mcp-tab" hidden></section>
+    <section class="setup" aria-labelledby="setup-title">
+        <div>
+            <h2 id="setup-title">Connect an agent</h2>
+            <p>Choose Streamable HTTP in your MCP client and paste the endpoint. The explorer uses the same <code>tools/list</code> and <code>tools/call</code> requests.</p>
+        </div>
+        <div>
+            <div class="endpoint row">
+                <code id="endpoint"></code>
+                <button class="copy" data-copy="endpoint" aria-label="Copy endpoint"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg> Copy</button>
+            </div>
+            <details id="initialization" hidden>
+                <summary>Server identity and instructions</summary>
+                <p class="note">The result your client receives from <code>initialize</code> on this server.</p>
+                <pre id="initialization-result" tabindex="0" aria-label="MCP initialization result"></pre>
+            </details>
+            <details>
+                <summary>HTTP client configuration</summary>
+                <p class="note">For clients that accept URL entries under <code>mcpServers</code>.</p>
+                <pre id="http-config"></pre>
+                <button class="copy" data-copy="http-config"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg> Copy HTTP configuration</button>
+            </details>
+            <details>
+                <summary>Local stdio configuration</summary>
+                <p class="note">Build with <code>cargo build --locked</code> and replace the binary path with your local path.</p>
+                <pre id="stdio-config">{
+  "mcpServers": {
+    "weather-bridge": {
+      "command": "/absolute/path/to/weather-bridge/target/debug/weather-bridge",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+                <button class="copy" data-copy="stdio-config"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg> Copy stdio configuration</button>
+            </details>
+        </div>
+    </section>
+</main>
+<footer class="wrap site-footer">
+    <div>Weather from the <a href="https://www.weather.gov/">National Weather Service</a> · Cities from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</div>
+    <a href="https://github.com/marknorgren/weather-bridge">Source on GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</footer>
+<div role="status" id="copy-status" class="toast"></div>
+<script type="module" src="/assets/developer.js"></script>
+</body>
+</html>

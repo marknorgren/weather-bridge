@@ -19,11 +19,17 @@ pub enum Units {
 }
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(
+    description = "Choose one location. Send city, cityId, or both lat and lon. When a name is ambiguous, ask the user to choose, then replace city with the chosen numeric cityId.",
+    example = serde_json::json!({"city": "Seattle, WA"}),
+    example = serde_json::json!({"cityId": 5809844, "units": "metric"}),
+    example = serde_json::json!({"lat": 47.6062, "lon": -122.3321})
+)]
 pub struct WeatherQuery {
     /// Exact city name, optionally qualified with state, e.g. Seattle, WA. Ambiguous names return choices.
     #[schemars(transform = city_query_schema, example = "Seattle, WA")]
     pub city: Option<String>,
-    /// GeoNames city ID from search_cities. Alternative to city or coordinates.
+    /// Use the numeric id of a city from a search result or error choice. Omit city, lat and lon.
     #[schemars(range(min = 1))]
     pub city_id: Option<u64>,
     /// Latitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals.
@@ -32,6 +38,7 @@ pub struct WeatherQuery {
     /// Longitude. The NWS grid lookup uses the value rounded to two decimals (see location.gridLookupPoint); alerts use four decimals.
     #[schemars(range(min = -180, max = 180))]
     pub lon: Option<f64>,
+    /// Numeric temperature and wind units. Defaults to us (°F and mph). Use metric for °C and km/h. NWS text retains its original units.
     #[serde(default)]
     pub units: Units,
 }

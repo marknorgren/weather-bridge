@@ -84,7 +84,7 @@ out = a.output.resolve()
 source = ROOT / 'docs/site'
 if out == ROOT or out == source or out in source.parents:
     p.error('output must not overwrite source directories')
-allowed = {'index.html', 'rest.html', 'mcp.html', 'styles.css', 'site.js', 'scalar-1.72.1.js', 'SCALAR-LICENSE.txt', 'openapi.json', '.nojekyll'}
+allowed = {'index.html', 'rest.html', 'mcp.html', 'styles.css', 'site.js', 'mark.svg', 'scalar-1.72.1.js', 'SCALAR-LICENSE.txt', 'openapi.json', '.nojekyll'}
 def expected(path):
     if path.name == 'architecture' and path.is_dir() and not path.is_symlink():
         return all(child.name == 'index.html' and child.is_file() and not child.is_symlink() for child in path.iterdir())
@@ -95,6 +95,7 @@ out.mkdir(parents=True, exist_ok=True)
 for name in ('index.html', 'rest.html', 'mcp.html', 'styles.css', 'site.js'):
     content = (source / name).read_text()
     (out / name).write_text(content.replace('@@API@@', html.escape(api, quote=True)))
+shutil.copyfile(ROOT / 'web/mark.svg', out / 'mark.svg')
 shutil.copyfile(ROOT / 'web/vendor/scalar-1.72.1.js', out / 'scalar-1.72.1.js')
 shutil.copyfile(ROOT / 'web/vendor/SCALAR-LICENSE.txt', out / 'SCALAR-LICENSE.txt')
 spec = json.loads((ROOT / 'openapi.json').read_text())

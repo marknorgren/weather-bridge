@@ -99,7 +99,7 @@ pub(super) fn errors(op: &mut Operation, codes: &[ErrorCode]) {
                 ErrorCode::Forbidden => "Request did not come through the public address (FORBIDDEN). Only when the server is configured with an origin-verify value.",
                 ErrorCode::RequestTooLarge => too_large.as_str(),
                 ErrorCode::CityNotFound => "City not found (CITY_NOT_FOUND); suggestions in choices when available",
-                ErrorCode::AmbiguousCity => "Ambiguous city (AMBIGUOUS_CITY); select one of choices",
+                ErrorCode::AmbiguousCity => "Ambiguous city (AMBIGUOUS_CITY). Show errors[0].choices to the user. Retry with the selected id as cityId and omit city.",
                 ErrorCode::OutsideCoverage => "Outside NWS coverage (OUTSIDE_COVERAGE)",
                 ErrorCode::UpstreamUnavailable => "NWS unavailable (UPSTREAM_UNAVAILABLE)",
                 ErrorCode::Busy => "Too many in-flight requests (BUSY)",

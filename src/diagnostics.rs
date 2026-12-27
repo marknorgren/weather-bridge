@@ -14,6 +14,7 @@ const UPSTREAM_BUCKETS: [f64; 8] = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 12.0];
 pub(crate) enum HttpRoute {
     Home,
     Developer,
+    Ask,
     Assets,
     Health,
     Version,
@@ -26,9 +27,10 @@ pub(crate) enum HttpRoute {
     Mcp,
     Unmatched,
 }
-const HTTP_ROUTES: [(&str, HttpRoute); 13] = [
+const HTTP_ROUTES: [(&str, HttpRoute); 14] = [
     ("home", HttpRoute::Home),
     ("developer", HttpRoute::Developer),
+    ("ask", HttpRoute::Ask),
     ("assets", HttpRoute::Assets),
     ("health", HttpRoute::Health),
     ("version", HttpRoute::Version),
@@ -47,7 +49,17 @@ impl HttpRoute {
         match path {
             Some("/") => Self::Home,
             Some("/developer") => Self::Developer,
-            Some("/assets/weather.js" | "/assets/developer.js") => Self::Assets,
+            Some("/ask") => Self::Ask,
+            Some(
+                "/assets/weather.js"
+                | "/assets/ask.css"
+                | "/assets/ask.js"
+                | "/assets/mcp.js"
+                | "/assets/developer.js"
+                | "/assets/requests.js"
+                | "/assets/mark.svg"
+                | "/assets/bridge.css",
+            ) => Self::Assets,
             Some("/healthz") => Self::Health,
             Some("/version") => Self::Version,
             Some("/metrics") => Self::Metrics,
@@ -65,6 +77,7 @@ impl HttpRoute {
         match self {
             Self::Home => "/",
             Self::Developer => "/developer",
+            Self::Ask => "/ask",
             Self::Assets => "/assets/{asset}",
             Self::Health => "/healthz",
             Self::Version => "/version",

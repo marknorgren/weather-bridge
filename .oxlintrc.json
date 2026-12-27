@@ -7,7 +7,7 @@
     "options": {
         "typeAware": true
     },
-    "ignorePatterns": ["frontend/schema.d.ts", "web/weather.js", "web/vendor/**"],
+    "ignorePatterns": ["frontend/schema.d.ts", "web/weather.js", "web/ask.js", "web/vendor/**"],
     "env": {
         "es2022": true
     },
@@ -42,7 +42,7 @@
             }
         },
         {
-            "files": ["web/developer.js"],
+            "files": ["web/developer.js", "frontend/requests.js", "frontend/mcp.js"],
             "env": {
                 "browser": true
             }
