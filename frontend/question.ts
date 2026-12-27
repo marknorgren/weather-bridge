@@ -27,7 +27,7 @@ export type Question = {
 };
 
 export type Clarification = { problem: string; needsCity?: true };
-type Vocabulary = { names: string[]; states: Record<string, string> };
+type Vocabulary = { names: string[]; states: [string, string][] };
 
 // Build-time vocabulary only. Neither population nor a preferred city ID belongs in
 // the language layer. The server resolves each name, including all ambiguous matches.
@@ -35,14 +35,14 @@ export function cityVocabulary(
     rows: Pick<City, 'name' | 'asciiName' | 'state' | 'stateName'>[],
 ): Vocabulary {
     const names = new Set<string>();
-    const states: Record<string, string> = {};
+    const states = new Map<string, string>();
     for (const row of rows) {
         names.add(row.name);
         if (fold(row.name) !== fold(row.asciiName)) names.add(row.asciiName);
-        states[fold(row.stateName)] = row.state;
-        states[fold(row.state)] = row.state;
+        states.set(fold(row.stateName), row.state);
+        states.set(fold(row.state), row.state);
     }
-    return { names: [...names], states };
+    return { names: [...names], states: [...states] };
 }
 
 function fold(text: string) {
@@ -75,7 +75,7 @@ function cityReader(vocabulary: Vocabulary) {
     names.set('sf', 'San Francisco');
     names.set('nyc', 'New York City');
     names.set('new york', 'New York City');
-    const states = new Map(Object.entries(vocabulary.states));
+    const states = new Map(vocabulary.states);
     function lookup(raw: string) {
         if (originals.has(raw)) return raw;
         const phrase = raw.replace(/[’']s$/i, '');

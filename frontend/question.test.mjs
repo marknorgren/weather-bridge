@@ -6,6 +6,23 @@ import { cityVocabulary, questionPlanner } from './question.ts';
 const rows = JSON.parse(await readFile(new URL('../data/cities.json', import.meta.url), 'utf8'));
 const plan = questionPlanner(cityVocabulary(rows));
 
+test('state aliases stay in entry pairs across vocabulary serialization', () => {
+    const vocabulary = JSON.parse(
+        JSON.stringify(
+            cityVocabulary([
+                { name: 'Seattle', asciiName: 'Seattle', state: 'WA', stateName: 'Washington' },
+            ]),
+        ),
+    );
+    assert.deepEqual(vocabulary.states, [
+        ['washington', 'WA'],
+        ['wa', 'WA'],
+    ]);
+    const read = questionPlanner(vocabulary);
+    assert.equal(read('Weather in Seattle, Washington', 'us').city, 'Seattle, WA');
+    assert.equal(read('Weather in Seattle, WA', 'us').city, 'Seattle, WA');
+});
+
 test('an hourly question with alerts makes two focused requests, retaining the stated units', () => {
     const q = plan(
         'Will it rain in Seattle, WA over the next six hours? Any alerts? In Celsius.',
