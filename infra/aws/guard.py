@@ -37,7 +37,11 @@ OWNER_TOPIC_ARN = os.environ.get("OWNER_TOPIC_ARN", "")
 SCHEDULE_ARN = os.environ.get("SCHEDULE_ARN", "")
 ACCOUNT_ID = os.environ.get("ACCOUNT_ID", "")
 PARTITION = os.environ.get("PARTITION", "aws")
-CONTROL_ALARMS = ("weather-bridge-guard-error", "weather-bridge-schedule-failure")
+CONTROL_ALARMS = (
+    "weather-bridge-guard-error",
+    "weather-bridge-schedule-failure",
+    "weather-bridge-invocation-spike",
+)
 BUDGET_NAME = "weather-bridge-lambda-backstop"
 CHECK_INTERVAL = dt.timedelta(minutes=5)
 TEMPORARY_CODES = frozenset({"InternalFailure", "InternalError", "ServiceException",

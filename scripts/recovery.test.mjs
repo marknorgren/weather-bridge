@@ -18,7 +18,7 @@ function snapshot() {
         'logs filter-log-events': { events: [{ timestamp: now - 1000, message: JSON.stringify(report) }] },
         'lambda get-function-concurrency': { ReservedConcurrentExecutions: 3 },
         'cloudfront get-distribution': { enabled: true, status: 'Deployed' },
-        'cloudwatch describe-alarms': ['guard-error', 'schedule-failure', 'guard-missed'].map(name => ({
+        'cloudwatch describe-alarms': ['guard-error', 'schedule-failure', 'invocation-spike', 'guard-missed'].map(name => ({
             AlarmName: 'weather-bridge-' + name, StateValue: 'OK',
         })),
     };
@@ -76,6 +76,7 @@ test('missing, stale, contradictory and failed controls cannot report running', 
         d => { d['logs filter-log-events'].NextToken = 'more'; },
         d => { d['cloudwatch describe-alarms'].pop(); },
         d => { d['cloudwatch describe-alarms'][2].StateValue = 'ALARM'; },
+        d => { d['cloudwatch describe-alarms'][3].StateValue = 'ALARM'; },
         d => { d['lambda get-function-concurrency'] = {}; },
         d => { d['cloudfront get-distribution'].status = 'InProgress'; },
         d => { d['events describe-rule'].State = 'DISABLED'; },

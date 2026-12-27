@@ -79,6 +79,16 @@ variable "cloudfront_pricing_plan" {
   }
 }
 
+variable "dynamic_rate_mode" {
+  type        = string
+  default     = "COUNT"
+  description = "Observe (COUNT) or enforce (BLOCK) shared WAF rate limits on the CloudFront Free plan."
+  validation {
+    condition     = contains(["COUNT", "BLOCK"], var.dynamic_rate_mode)
+    error_message = "Use COUNT or BLOCK."
+  }
+}
+
 variable "custom_domain" {
   type        = string
   default     = ""

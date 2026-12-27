@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const stack = 'weather-bridge-demo';
-const alarms = ['guard-error', 'schedule-failure', 'guard-missed'].map(name => 'weather-bridge-' + name);
+const alarms = ['guard-error', 'schedule-failure', 'invocation-spike', 'guard-missed']
+    .map(name => 'weather-bridge-' + name);
 const windowMs = 15 * 60 * 1000;
 
 function latest(log, now) {
