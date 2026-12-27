@@ -671,12 +671,22 @@ SOFTWARE.
   var cityArtwork = /* @__PURE__ */ new Map([
     [4250542, "/assets/old-state-capitol.webp"],
     // Springfield, IL
+    [4335045, "/assets/crescent-city-connection.webp"],
+    // New Orleans, LA
     [4671654, "/assets/congress-avenue-bridge.webp"],
     // Austin, TX
+    [4887398, "/assets/dusable-bridge.webp"],
+    // Chicago, IL
     [5037649, "/assets/stone-arch-bridge.webp"],
     // Minneapolis, MN
+    [5128581, "/assets/brooklyn-bridge.webp"],
+    // New York City, NY
+    [5206379, "/assets/roberto-clemente-bridge.webp"],
+    // Pittsburgh, PA
     [5391959, "/assets/golden-gate-bridge.svg"],
     // San Francisco, CA
+    [5746545, "/assets/st-johns-bridge.webp"],
+    // Portland, OR
     [5809844, "/assets/fremont-bridge.webp"]
     // Seattle, WA
   ]);

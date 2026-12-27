@@ -167,6 +167,41 @@ pub(super) fn router(docs_url: &DocsUrl) -> Router<Arc<Weather>> {
             ),
         )
         .route(
+            "/assets/brooklyn-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/brooklyn-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/dusable-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/dusable-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/roberto-clemente-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/roberto-clemente-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/st-johns-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/st-johns-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/crescent-city-connection.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/crescent-city-connection.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
             "/assets/bridge.css",
             asset(
                 include_str!("../../web/bridge.css"),
