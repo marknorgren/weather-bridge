@@ -521,6 +521,33 @@ mod tests {
         assert!(!html.contains("@@"), "unreplaced placeholder");
     }
     #[tokio::test]
+    async fn every_city_header_in_the_weather_page_is_served() {
+        let app = test_app();
+        let artwork: Vec<_> = include_str!("../../web/weather.js")
+            .split('"')
+            .filter(|text| {
+                text.starts_with("/assets/") && (text.ends_with(".webp") || text.ends_with(".svg"))
+            })
+            .collect();
+        assert_eq!(artwork.len(), 15);
+        for path in artwork {
+            let response = send(&app, get_with(path, None)).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let content_type = response.headers()[CONTENT_TYPE].clone();
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("web")
+                .join(path.trim_start_matches("/assets/"));
+            assert_eq!(body, std::fs::read(file).unwrap(), "{path}");
+            if path.ends_with(".svg") {
+                assert_eq!(content_type, "image/svg+xml", "{path}");
+            } else {
+                assert_eq!(content_type, "image/webp", "{path}");
+                assert_eq!(&body[8..12], b"WEBP", "{path}");
+            }
+        }
+    }
+    #[tokio::test]
     async fn rest_docs_live_on_github_pages_not_in_the_lambda() {
         let app = test_app();
         for path in [

@@ -107,6 +107,44 @@ test('weather rendering, stale observations, alert status, and responsive screen
     expect(errors).toEqual([]);
 });
 
+test('each featured city shows its own header art and other cities show none', async ({ page }) => {
+    let cityId;
+    await page.route('**/v1/weather?**', (route) =>
+        reply(route, report({ location: { ...report().location, cityId } })),
+    );
+    const art = page.locator('#city-art');
+    for (const [id, file] of [
+        [4250542, 'old-state-capitol.webp'],
+        [4335045, 'crescent-city-connection.webp'],
+        [4508722, 'roebling-bridge.webp'],
+        [4560349, 'ben-franklin-bridge.webp'],
+        [4574324, 'ravenel-bridge.webp'],
+        [4671654, 'congress-avenue-bridge.webp'],
+        [4887398, 'dusable-bridge.webp'],
+        [4930956, 'zakim-bridge.webp'],
+        [4990729, 'ambassador-bridge.webp'],
+        [5037649, 'stone-arch-bridge.webp'],
+        [5128581, 'brooklyn-bridge.webp'],
+        [5206379, 'roberto-clemente-bridge.webp'],
+        [5391959, 'golden-gate-bridge.svg'],
+        [5746545, 'st-johns-bridge.webp'],
+        [5809844, 'fremont-bridge.webp'],
+    ]) {
+        cityId = id;
+        await load(page);
+        await expect(art).toHaveAttribute('src', `/assets/${file}`);
+        await expect(art).toBeVisible();
+        const width = await art.evaluate(async (image) => {
+            await image.decode();
+            return image.naturalWidth;
+        });
+        expect(width, file).toBeGreaterThan(0);
+    }
+    cityId = 4275586;
+    await load(page);
+    await expect(art).toBeHidden();
+});
+
 test('a missing hour between samples breaks the trend line and shows its warning', async ({
     page,
 }) => {

@@ -108,6 +108,26 @@ async function capture(page, info, name) {
     await info.attach(name, { path, contentType: 'image/png' });
 }
 
+test('the coast keeps its sky, cloud and bird colors', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/ask');
+    const colors = await page.locator('.coast').evaluate((coast) => {
+        const style = (selector) => getComputedStyle(coast.querySelector(selector));
+        return [
+            style('#horizon stop:first-child').stopColor,
+            style('#horizon stop:last-child').stopColor,
+            style('path[fill="var(--cloud)"]').fill,
+            style('g[stroke="var(--bird)"]').stroke,
+        ];
+    });
+    expect(colors).toEqual([
+        'rgb(195, 225, 222)',
+        'rgb(255, 241, 210)',
+        'rgb(255, 250, 232)',
+        'rgb(52, 91, 83)',
+    ]);
+});
+
 test('ask once, see the human answer, the exact MCP calls and the matching REST requests', async ({
     page,
 }, info) => {
