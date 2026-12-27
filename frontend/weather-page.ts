@@ -5,6 +5,15 @@ type Alert = components['schemas']['Alert'];
 type City = components['schemas']['City'];
 type WeatherQuery = NonNullable<paths['/v1/weather']['get']['parameters']['query']>;
 
+// Map GeoNames city IDs to decorative local landmarks.
+const cityArtwork = new Map([
+    [4250542, '/assets/old-state-capitol.webp'], // Springfield, IL
+    [4671654, '/assets/congress-avenue-bridge.webp'], // Austin, TX
+    [5037649, '/assets/stone-arch-bridge.webp'], // Minneapolis, MN
+    [5391959, '/assets/golden-gate-bridge.svg'], // San Francisco, CA
+    [5809844, '/assets/fremont-bridge.webp'], // Seattle, WA
+]);
+
 type PageEnvironment = Pick<
     typeof globalThis,
     | 'document'
@@ -65,6 +74,7 @@ export function mountWeatherPage(
     const cityInput = input('city');
     const unitsInput = select('units');
     const go = button('go');
+    const artwork = $('city-art');
     let selected: City | null = null;
     let lastQuery: WeatherQuery = { city: cityInput.value };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -313,6 +323,7 @@ export function mountWeatherPage(
             clearTimeout(expiryTimer);
             displayedReport = null;
             $('weather').hidden = true;
+            artwork.hidden = true;
         }
         freshness();
         try {
@@ -383,6 +394,9 @@ export function mountWeatherPage(
     }
     function render(d: components['schemas']['WeatherReport']) {
         reportZone = validZone(d.location.timeZone);
+        const image = d.location.cityId === null ? undefined : cityArtwork.get(d.location.cityId);
+        artwork.hidden = image === undefined;
+        if (image !== undefined) artwork.setAttribute('src', image);
         text('location', d.location.name);
         text(
             'locationNote',

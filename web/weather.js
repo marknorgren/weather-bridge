@@ -668,6 +668,18 @@ SOFTWARE.
   }
 
   // frontend/weather-page.ts
+  var cityArtwork = /* @__PURE__ */ new Map([
+    [4250542, "/assets/old-state-capitol.webp"],
+    // Springfield, IL
+    [4671654, "/assets/congress-avenue-bridge.webp"],
+    // Austin, TX
+    [5037649, "/assets/stone-arch-bridge.webp"],
+    // Minneapolis, MN
+    [5391959, "/assets/golden-gate-bridge.svg"],
+    // San Francisco, CA
+    [5809844, "/assets/fremont-bridge.webp"]
+    // Seattle, WA
+  ]);
   function mountWeatherPage(environment, onLocation) {
     const {
       document: document2,
@@ -705,6 +717,7 @@ SOFTWARE.
     const cityInput = input("city");
     const unitsInput = select("units");
     const go = button("go");
+    const artwork = $("city-art");
     let selected = null;
     let lastQuery = { city: cityInput.value };
     let timer;
@@ -914,6 +927,7 @@ SOFTWARE.
         clearTimeout(expiryTimer);
         displayedReport = null;
         $("weather").hidden = true;
+        artwork.hidden = true;
       }
       freshness();
       try {
@@ -976,6 +990,9 @@ SOFTWARE.
     }
     function render(d) {
       reportZone = validZone(d.location.timeZone);
+      const image = d.location.cityId === null ? void 0 : cityArtwork.get(d.location.cityId);
+      artwork.hidden = image === void 0;
+      if (image !== void 0) artwork.setAttribute("src", image);
       text("location", d.location.name);
       text(
         "locationNote",

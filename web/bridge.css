@@ -21,6 +21,7 @@
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --gutter: clamp(1.25rem, 5vw, 4.5rem);
     --radius: 0.875rem;
+    /* The Ask page's coast uses these. */
     --sky: light-dark(#c3e1de, #1e424a);
     --haze: light-dark(#fff1d2, #925f3d);
     --cloud: light-dark(#fffae8, #dfb185);
@@ -153,14 +154,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .site-footer a { color: inherit; }
 .site-footer a:hover { color: var(--accent); }
 
-/* Search and bay */
+/* Search and city artwork */
 .intro {
     position: relative;
     isolation: isolate;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
 }
-.bay {
+.city-art {
     position: absolute;
     z-index: -1;
     bottom: 0;
@@ -168,11 +169,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
     width: min(65vw, 60rem);
     height: auto;
     max-height: 100%;
+    object-fit: cover;
+    object-position: center;
     mask-image: linear-gradient(to right, transparent 0%, #000 33%), linear-gradient(to bottom, transparent, #000 13%);
     mask-composite: intersect;
-}
-@media (prefers-color-scheme: dark) {
-    .daylight { filter: brightness(.73) saturate(.84); }
 }
 .lookup { width: min(48%, 34rem); padding-block: clamp(3.2rem, 5.1vw, 5rem); }
 .lookup h1 { margin: 1.15rem 0 .9rem; }
@@ -339,7 +339,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 #daily-title:has(+ #days:empty) { display: none; }
 
 @media (min-width: 105rem) {
-    .bay { right: calc(50% - 54rem); mask-image: linear-gradient(to right,transparent 0%, #000 33%, #000 87%, transparent 100%), linear-gradient(to bottom, transparent, #000 13%); }
+    .city-art { right: calc(50% - 54rem); mask-image: linear-gradient(to right,transparent 0%, #000 33%, #000 87%, transparent 100%), linear-gradient(to bottom, transparent, #000 13%); }
 }
 @media (max-width: 70rem) {
     .lookup { width: 52%; }
@@ -351,7 +351,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
     .mast { min-height: 4.45rem; }
     .mast nav { gap: 1.2rem; }
     .lookup { width: 57%; padding-block: 2.25rem; }
-    .bay { width: 60%; mask-image: linear-gradient(to right,transparent, #000 42%), linear-gradient(to bottom, transparent, #000 20%); }
+    .city-art { width: 60%; mask-image: linear-gradient(to right,transparent, #000 42%), linear-gradient(to bottom, transparent, #000 20%); }
     .location-input { padding-inline: .45rem 0; gap: .4rem; }
     .examples { gap: .4rem .75rem; }
     .report { grid-template-columns: 1fr 1fr; }
@@ -369,8 +369,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
     .lookup h1 { margin: .85rem 0 .65rem; font-size: clamp(2.65rem, 12.7vw, 4.4rem); }
     .lookup .lead { font-size: 1.05rem; max-width: 25rem; }
     .eyebrow { font-size: .7rem; }
-    .intro { padding-bottom: clamp(9rem, 45vw, 15rem); }
-    .bay { width: 100%; height: auto; max-height: 17rem; mask-image: linear-gradient(to bottom,transparent 0%,#000 18%); }
+    .intro:has(.city-art:not([hidden])) { padding-bottom: clamp(9rem, 45vw, 15rem); }
+    .city-art { width: 100%; max-height: 17rem; mask-image: linear-gradient(to bottom,transparent 0%,#000 18%); }
     .search-area { margin-top: 1.4rem; }
     #search { padding: .28rem; gap: .2rem; }
     #city { font-size: 1rem; }
@@ -421,9 +421,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 [data-compact] .eyebrow, [data-compact] .lead { display: none; }
 [data-compact] h1 { font-size: clamp(2rem, 3.6vw, 3rem); margin: 0; }
 [data-compact] .search-area { margin-top: 1rem; }
-[data-compact] .bay { width: 44%; max-width: 29rem; }
+[data-compact] .city-art { width: 44%; max-width: 29rem; }
 @media (max-width: 45rem) {
-    [data-compact] .bay { display: none; }
+    .intro[data-compact]:has(.city-art:not([hidden])) { padding-bottom: 6rem; }
+    [data-compact] .city-art { width: 100%; max-height: 6rem; max-width: none; }
     .weather-head { gap: .5rem; margin-bottom: .8rem; }
     #weather { padding-block: 1.4rem; }
     .day:only-child { grid-column: 1 / -1; }

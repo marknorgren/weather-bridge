@@ -72,15 +72,19 @@ fn page(
         }
     })
 }
-fn asset(body: &'static str, content_type: &'static str) -> MethodRouter<Arc<Weather>> {
-    get(move || async move {
-        (
-            [
-                (CONTENT_TYPE, HeaderValue::from_static(content_type)),
-                (CACHE_CONTROL, CachePolicy::PAGE.header_value()),
-            ],
-            body,
-        )
+fn asset(body: impl Into<Bytes>, content_type: &'static str) -> MethodRouter<Arc<Weather>> {
+    let body = body.into();
+    get(move || {
+        let body = body.clone();
+        async move {
+            (
+                [
+                    (CONTENT_TYPE, HeaderValue::from_static(content_type)),
+                    (CACHE_CONTROL, CachePolicy::PAGE.header_value()),
+                ],
+                body,
+            )
+        }
     })
 }
 /// Every route except `/mcp`, which `app` nests with its own transport.
@@ -126,6 +130,41 @@ pub(super) fn router(docs_url: &DocsUrl) -> Router<Arc<Weather>> {
         .route(
             "/assets/mark.svg",
             asset(include_str!("../../web/mark.svg"), "image/svg+xml"),
+        )
+        .route(
+            "/assets/golden-gate-bridge.svg",
+            asset(
+                include_str!("../../web/golden-gate-bridge.svg"),
+                "image/svg+xml",
+            ),
+        )
+        .route(
+            "/assets/stone-arch-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/stone-arch-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/fremont-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/fremont-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/congress-avenue-bridge.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/congress-avenue-bridge.webp")),
+                "image/webp",
+            ),
+        )
+        .route(
+            "/assets/old-state-capitol.webp",
+            asset(
+                Bytes::from_static(include_bytes!("../../web/old-state-capitol.webp")),
+                "image/webp",
+            ),
         )
         .route(
             "/assets/bridge.css",

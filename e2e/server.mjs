@@ -14,6 +14,11 @@ const files = new Map([
     ['/assets/requests.js', ['frontend/requests.js', 'text/javascript']],
     ['/assets/bridge.css', ['web/bridge.css', 'text/css']],
     ['/assets/mark.svg', ['web/mark.svg', 'image/svg+xml']],
+    ['/assets/golden-gate-bridge.svg', ['web/golden-gate-bridge.svg', 'image/svg+xml']],
+    ['/assets/stone-arch-bridge.webp', ['web/stone-arch-bridge.webp', 'image/webp']],
+    ['/assets/fremont-bridge.webp', ['web/fremont-bridge.webp', 'image/webp']],
+    ['/assets/congress-avenue-bridge.webp', ['web/congress-avenue-bridge.webp', 'image/webp']],
+    ['/assets/old-state-capitol.webp', ['web/old-state-capitol.webp', 'image/webp']],
     ['/openapi.json', ['openapi.json', 'application/json']],
 ]);
 const server = createServer(async (request, response) => {
