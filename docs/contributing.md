@@ -66,6 +66,10 @@ The hourly forecast is the smallest complete example of the shared-service desig
 
 This separation is intentional: a daily forecast outage cannot break the focused hourly operation, and an hourly outage in the full report remains an explicit partial result.
 
+The [quickstart](../frontend/quickstart.ts) and [explorer](../web/developer.js) share the request builders in [frontend/requests.js](../frontend/requests.js). The weather page bundles them. The explorer imports them from `/assets/requests.js` and gets schemas from OpenAPI and MCP discovery. Keep the operation mapping, [request tests](../frontend/requests.test.mjs) and [browser flows](../e2e/browser.spec.mjs) in sync. The [contract tests](../tests/contract.rs) send each discovered MCP example through both interfaces.
+
+The [README screenshot](weather-bridge.png) comes from the Chromium desktop quickstart test. To update it after a redesign, run `just check-browser`, review the `quickstart.png` attachment under `target/browser-test/results/` and copy it to `docs/weather-bridge.png`. The MCP tab shows a request without exposing a local server address.
+
 ## Extend a response field
 
 For a hypothetical new forecast field, carry one meaning through the system instead of adding interface-specific copies:

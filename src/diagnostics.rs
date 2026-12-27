@@ -47,7 +47,13 @@ impl HttpRoute {
         match path {
             Some("/") => Self::Home,
             Some("/developer") => Self::Developer,
-            Some("/assets/weather.js" | "/assets/developer.js") => Self::Assets,
+            Some(
+                "/assets/weather.js"
+                | "/assets/developer.js"
+                | "/assets/requests.js"
+                | "/assets/mark.svg"
+                | "/assets/bridge.css",
+            ) => Self::Assets,
             Some("/healthz") => Self::Health,
             Some("/version") => Self::Version,
             Some("/metrics") => Self::Metrics,

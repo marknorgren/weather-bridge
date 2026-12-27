@@ -1,19 +1,257 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weather Bridge · US weather by city</title>
-<style>
-:root{--ink:#172b3b;--muted:#536b7b;--line:#cbdbe3;--blue:#076a93;--paper:#f2f8fa;--sun:#f4bc51}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"Avenir Next","Trebuchet MS",sans-serif}button,input,select{font:inherit}button,a,input,select{outline-offset:5px}button{cursor:pointer}a{color:var(--blue)}header{max-width:1240px;margin:auto;padding:27px 42px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}.brand{font-size:19px;font-weight:750;letter-spacing:-.5px}.brand svg{vertical-align:middle;margin-right:10px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;color:var(--muted)}header nav{display:flex;gap:24px;font-size:13px}header a{text-decoration:none}main{max-width:1240px;padding:40px 42px;margin:auto}.intro{display:grid;grid-template-columns:1.1fr 1fr;gap:60px;align-items:end;margin:15px 0 40px}h1{font-family:Georgia,serif;font-size:clamp(42px,5vw,64px);letter-spacing:-2px;font-weight:400;line-height:1.02;margin:12px 0 18px}h1 em{color:var(--blue)}.intro p{font-size:15px;line-height:1.7;color:var(--muted);max-width:420px;margin:0}.search-area{position:relative}label{display:block;font-size:12px;font-weight:700;margin-bottom:9px}form{display:flex;gap:8px}.search-wrap{flex:1;min-width:0}input{width:100%;border:1px solid #9cb8c7;border-radius:8px;background:white;padding:16px;font-size:16px;color:var(--ink)}.primary{border:0;border-radius:8px;background:var(--ink);color:white;padding:0 22px;min-height:53px;font-weight:700}.primary:disabled{opacity:.65}.search-note{font-size:12px;color:var(--muted);margin-top:10px}.suggestions{position:absolute;z-index:5;background:white;border:1px solid var(--line);box-shadow:0 12px 25px #172b3b18;border-radius:8px;top:86px;width:100%;max-height:320px;overflow:auto}.suggestions button{display:block;text-align:left;background:none;border:0;border-bottom:1px solid #eaf0f3;width:100%;padding:13px 16px;color:var(--ink)}.suggestions button:hover,.suggestions button:focus{background:#edf6fa}.suggestions span{display:block;font-size:11px;color:var(--muted);margin-top:3px}.status{font-size:14px;color:var(--muted);margin:16px 0}.status.error{color:#8a3826;background:#fff1e9;padding:15px;border-radius:8px}.weather-head{display:flex;align-items:center;justify-content:space-between;padding:16px 0;border-top:1px solid var(--line)}h2{font-size:23px;letter-spacing:-.6px;margin:0}.location-note{font-size:12px;color:var(--muted);margin-top:5px}.units{border:1px solid #abc3ce;border-radius:7px;padding:8px;background:transparent;color:var(--ink)}.hero{display:grid;grid-template-columns:1fr 1.1fr;min-height:310px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}.current{position:relative;padding:32px;background:#ddecf2;overflow:hidden}.current::after{content:"";position:absolute;border:1px solid #bfd6e1;border-radius:50%;width:380px;height:380px;right:-160px;top:-160px;box-shadow:0 0 0 50px #cde2ec,0 0 0 100px #d7e8ef;pointer-events:none}.current>*{position:relative;z-index:1}.temp{font-size:83px;line-height:1;letter-spacing:-6px;margin-top:22px;font-weight:500}.temp small{font-size:31px;letter-spacing:-1px;vertical-align:top;display:inline-block;margin-top:13px}.condition{font-size:21px;margin:8px 0 26px}.metrics{display:flex;gap:30px}.metric{font-size:12px;color:var(--muted)}.metric strong{display:block;font-size:17px;color:var(--ink);margin-top:5px}.stamp{font-size:11px;color:var(--muted);margin-top:20px;line-height:1.5}.outlook{padding:33px;display:flex;flex-direction:column;justify-content:space-between}.outlook h3{font-family:Georgia,serif;font-size:29px;font-weight:400;line-height:1.2;letter-spacing:-.6px;margin:19px 0 12px}.outlook p{font-size:15px;color:var(--muted);line-height:1.7;margin:0}.tag{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;display:inline-block;padding:6px 9px;border-radius:20px;background:#e8f1ec;color:#296944}.tag.warning{background:#fff2db;color:#765015}.section-top{display:flex;justify-content:space-between;align-items:center;margin:32px 0 18px}.section-top h3{font-size:18px;margin:0}.section-top span{font-size:12px;color:var(--muted)}.hourly{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;overflow:auto}.chart{min-width:660px}.chart svg{width:100%;height:130px;display:block}.hours{display:grid;grid-template-columns:repeat(8,1fr);text-align:center;min-width:660px}.hour{font-size:12px;color:var(--muted)}.hour strong{display:block;color:var(--ink);font-size:20px;margin:10px 0}.rain{color:var(--blue);font-size:11px}.days{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.day{border:1px solid var(--line);border-radius:10px;background:#fff;padding:20px}.day h4{font-size:13px;margin:0 0 18px}.day .value{font-size:28px;letter-spacing:-1px}.day p{font-size:12px;line-height:1.5;color:var(--muted);margin-bottom:0}.alert{padding:18px 22px;background:#fff3e3;border:1px solid #e3c491;border-radius:10px;margin-top:14px;font-size:14px;line-height:1.6}.alert summary{font-weight:700;cursor:pointer}.alert pre{white-space:pre-wrap;font:inherit;font-size:12px}.notes{font-size:12px;color:#7c4925;line-height:1.6}.developer{margin-top:38px;border-top:1px solid var(--line);padding-top:26px}.developer summary{cursor:pointer;font-size:15px;font-weight:700}.developer p{font-size:13px;color:var(--muted);line-height:1.6}pre.code{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ink);color:#d6eef5;padding:19px;border-radius:9px;font:12px/1.7 Menlo,monospace}.developer nav{display:flex;gap:20px;font-size:12px}footer{display:flex;justify-content:space-between;gap:20px;margin-top:36px;border-top:1px solid var(--line);padding-top:20px;font-size:11px;color:var(--muted);line-height:1.7}.empty{border:1px dashed #abc3ce;border-radius:14px;padding:45px;text-align:center;color:var(--muted)}[hidden]{display:none!important}@media(max-width:780px){header{padding:20px}.eyebrow.header-note{display:none}main{padding:25px 20px}.intro{grid-template-columns:1fr;gap:26px;margin-top:5px}h1{font-size:46px}.hero{grid-template-columns:1fr}.current{min-height:270px}.days{grid-template-columns:repeat(2,1fr)}.outlook{padding:25px}.temp{font-size:76px}footer{flex-direction:column}.primary{padding:0 15px}.search-note{line-height:1.5}}@media(prefers-reduced-motion:no-preference){.hero{animation:enter .35s ease-out}@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}}
-</style></head><body>
-<header><div class="brand"><svg width="30" height="26" viewBox="0 0 30 26" fill="none" aria-hidden="true"><circle cx="21" cy="9" r="7" fill="#f4bc51"/><path d="M4 22h21a4 4 0 000-8 7 7 0 00-13-4 5 5 0 00-8 12Z" fill="#076a93"/></svg>weather bridge</div><div class="eyebrow header-note">National Weather Service data</div><nav><a href="/developer">API + MCP ↗</a></nav></header>
-<main><section class="intro"><div><div class="eyebrow">US weather in plain words</div><h1>Your city.<br>Your <em>forecast</em>.</h1><p>Current conditions, the week ahead, and active alerts, straight from the National Weather Service.</p></div><div class="search-area"><label for="city">Where do you want to check?</label><form id="search"><div class="search-wrap"><input id="city" name="city" placeholder="City, state — e.g. San Francisco, CA" value="San Francisco, CA" autocomplete="off" aria-controls="suggestions" aria-expanded="false"></div><button class="primary" id="go">Check weather ↗</button></form><div class="suggestions" id="suggestions" hidden aria-label="Matching cities"></div><div class="search-note">US cities & territories · No sign-up · No API key</div></div></section>
-<div id="status" class="status" role="status" aria-live="polite">Choose a city to get started.</div>
-<div id="empty" class="empty">Search for any US city or territory.<br><small>Try San Francisco, CA · Minneapolis, MN · Portland, ME</small></div>
-<section id="weather" hidden aria-label="Weather report"><div class="weather-head"><div><h2 id="location"></h2><div class="location-note" id="locationNote"></div></div><select id="units" class="units" aria-label="Temperature and wind units"><option value="us">°F / mph</option><option value="metric">°C / km/h</option></select></div>
-<div id="freshness" class="stamp" role="status" style="margin:0 0 16px"></div>
-<div class="hero"><div class="current"><div class="eyebrow">Station observation</div><div class="temp" id="temperature"></div><div class="condition" id="condition"></div><div class="metrics"><div class="metric">Wind<strong id="wind"></strong></div><div class="metric">Humidity<strong id="humidity"></strong></div></div><div class="stamp" id="observed"></div></div><div class="outlook"><div><div class="eyebrow">The outlook</div><h3 id="outlookTitle"></h3><p id="summary"></p><div class="stamp" id="proseUnits" hidden>Official NWS text uses °F and mph. Values elsewhere follow your selected units.</div></div><div class="stamp"><span id="alertBadge" class="tag"></span><div id="issued" style="margin-top:13px"></div></div></div></div>
-<div id="alerts"></div><div class="notes" id="warnings"></div>
-<div class="section-top"><h3>The next 24 hours</h3><span>Forecast · local time</span></div><div class="hourly"><div id="chart" class="chart"></div><div id="hours" class="hours"></div></div>
-<div class="section-top"><h3>Ahead this week</h3><span>Daily forecast</span></div><div id="days" class="days"></div>
-</section>
-<details id="developer" class="developer"><summary>For developers: REST API and MCP</summary><p>Look up weather by city name, city ID or coordinates. Ambiguous names return a list of choices. Every report includes units, source times, data age and notes on missing values.</p><pre id="curl" class="code"></pre><nav><a href="/developer">Developer page ↗</a><a id="jsonLink" href="/v1/weather?city=San%20Francisco%2C%20CA">Open JSON ↗</a><a href="/openapi.json">OpenAPI contract ↗</a></nav><p>Local MCP configuration (replace the binary path with your checkout):</p><pre class="code">{"mcpServers":{"weather-bridge":{"command":"/absolute/path/to/weather-bridge/target/debug/weather-bridge","args":["mcp"]}}}</pre><p>Tools: search_cities · get_weather · get_hourly_forecast · get_active_alerts<br>Streamable HTTP endpoint: <span id="mcpUrl"></span></p></details>
-<footer><div>Weather: <a href="https://www.weather.gov/">National Weather Service</a> · City data: <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</div><div>City-center forecast · Cached up to 2 minutes<br>Always follow official alert instructions.</div></footer></main>
-<script src="/assets/weather.js"></script></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Weather Bridge · Marked Systems</title>
+    <meta name="description" content="Find a U.S. forecast, observation or alert. Use the same Weather Bridge request in an app, terminal or MCP client.">
+    <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+    <link rel="stylesheet" href="/assets/bridge.css">
+</head>
+<body>
+<a class="skip" href="#city">Skip to city search</a>
+<header class="masthead">
+    <div class="wrap mast">
+        <a class="brand" href="https://markedsystems.com/">
+            <img src="/assets/mark.svg" width="38" height="38" alt="">
+            Marked Systems
+        </a>
+        <nav aria-label="Main">
+            <a aria-current="page" href="/">Weather</a>
+            <a href="/developer#rest">REST API</a>
+            <a href="/developer#mcp">MCP tools</a>
+            <a href="/openapi.json" class="contract">OpenAPI <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </nav>
+    </div>
+</header>
+<main>
+    <section id="overview" class="intro" aria-labelledby="title">
+        <!-- The bay is decorative. No part of the drawing represents forecast data. -->
+        <svg class="bay" viewBox="0 0 900 460" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1">
+              <stop stop-color="var(--sky)"/><stop offset=".8" stop-color="var(--haze)"/>
+            </linearGradient>
+            <linearGradient id="sun" x2="0" y2="1">
+              <stop stop-color="#ffbd57"/><stop offset="1" stop-color="#f7984b"/>
+            </linearGradient>
+            <linearGradient id="water" x2=".3" y2="1">
+              <stop stop-color="#b8d9c5"/><stop offset="1" stop-color="#31817c"/>
+            </linearGradient>
+            <linearGradient id="light" x2="1" y2=".1">
+              <stop stop-color="#ffe8ae" stop-opacity="0"/><stop offset=".55" stop-color="#ffe8ae" stop-opacity=".88"/>
+              <stop offset="1" stop-color="#ffe8ae" stop-opacity="0"/>
+            </linearGradient>
+            <pattern id="hangers" width="10" height="280" patternUnits="userSpaceOnUse">
+              <path d="M.5 0v280" stroke="#ac482a" stroke-width="1"/>
+            </pattern>
+            <pattern id="truss" width="10" height="24" patternUnits="userSpaceOnUse">
+              <path d="M0 0l5 8 5-8M0 0v24" fill="none" stroke="#873220" stroke-width="1.5"/>
+            </pattern>
+            <g id="tower">
+              <path fill="#903324" d="M0 0 8 4l-1 334H-6ZM46 5l9-4 5 338H45Z"/>
+              <path fill="#d7542e" d="M-5 0H5l1 84h2v117h2v128H-8v-127h1V84h1ZM40 5h11v84h1v116h2v129H37V206h1V89h1Z"/>
+              <path d="M-5 0v84h-1v119h-1v124M40 5v84h-1v117h-1v126" fill="none" stroke="#f69855" stroke-width="2.5"/>
+              <path d="M2 6v313M47 10v314" fill="none" stroke="#b23b23" stroke-width="3"/>
+              <path fill="#953325" d="M4 12l40 4v9L4 21zm1 59 39 3v11L5 82zm0 64 39 3v12l-39-3zm1 67 38 3v12l-38-3zm0 76 38 2v14l-38-2Z"/>
+              <path fill="#e66032" d="M5 12l35 3v6L5 18zm1 59 34 3v8L6 79zm1 64 32 3v8l-32-3zm1 67 31 3v8l-31-3zm0 76 30 2v10l-30-2Z"/>
+              <path d="M0-7V0m45-2v7" stroke="#9b4327" stroke-width="2"/>
+              <path fill="#2d514a" d="M-12 322h26v13h19v-10h29v15h5v10h-85v-11h6Z"/>
+              <path fill="#54726a" d="M-18 339h66l19 1v6h-85Z"/>
+            </g>
+            <path id="pine" d="M0 0 -3 12 -1 11 -6 21 -3 20 -8 30 -5 29 -11 41 -7 40 -13 52 -6 50 -16 62 -7 60 -18 72 -2 70 -2 92 2 92 2 70 19 72 9 61 15 61 7 49 13 51 6 38 11 41 4 28 8 30 3 19 6 21 1 10 3 12Z"/>
+            <g id="grove">
+              <use href="#pine" transform="translate(0 16) scale(.59)"/>
+              <use href="#pine" transform="translate(11 23) scale(.45)"/>
+              <use href="#pine" transform="translate(26 0) scale(.85)"/>
+              <use href="#pine" transform="translate(39 14) scale(.59)"/>
+              <use href="#pine" transform="translate(48 28) scale(.5)"/>
+            </g>
+            <g id="gull" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M-12-4Q-5-5 0 2 4-6 12-6"/>
+            </g>
+            <pattern id="ripples" width="170" height="34" patternUnits="userSpaceOnUse">
+              <path d="M4 7h21l-8 1H4Zm53 3h82l-29 1H55Zm42 10h18l-8 1h-9Zm-88 5 46-1-8 2H11Zm116 4h40l-18 1h-17Z" fill="#e7f2d8"/>
+              <path d="M51 32h25m-39-18h16m37 1h55" stroke="#31736d" stroke-width=".9"/>
+            </pattern>
+          </defs>
+          <rect width="900" height="460" fill="url(#sky)"/>
+          <g class="daylight">
+            <circle cx="469" cy="157" r="101" fill="#ffd884" opacity=".16"/>
+            <circle cx="469" cy="157" r="82" fill="url(#sun)"/>
+            <path d="M138 161h79q20-17 64-13 27-29 67-14 34-2 50 15l51 6-78 2-16 4ZM421 193l108-7 21-8q23-4 46 6l41 4-37 2-9 5ZM716 111l28-5q9-11 36-10 27-30 77-16 12-15 43-16v50Z" fill="var(--cloud)"/>
+            <g color="var(--bird)">
+              <use href="#gull" transform="translate(331 98) rotate(6) scale(.9)"/>
+              <use href="#gull" transform="translate(360 77) rotate(-18) scale(.6)"/>
+              <use href="#gull" transform="translate(300 78) rotate(14) scale(.46)"/>
+              <use href="#gull" transform="translate(529 118) rotate(-8) scale(.56)"/>
+              <use href="#gull" transform="translate(550 105) rotate(12) scale(.42)"/>
+            </g>
+            <!-- Successive headlands and the distant city -->
+            <path fill="#cbdbc2" d="M0 292 154 271l29-14 56 6 38-10 30 8 41-4 45 12 62-18 50-3 63-19 21 6 62-12 16-9 46 2 43-12 44 5 55-19 45-4v170H0Z"/>
+            <path fill="#95b8a5" d="M0 305l95-25 25-17 40 8 25-8 50 26 41-9 26 6 51-9 36 5 39-9 47 7 58-15 35-4 32-10 48 1 43-16 43 3 56-26 68 11 42-5v115H0Z"/>
+            <path fill="#779f93" d="M322 316v-18h17v-13h8v14h8v-9h4v-12h6v-1h4v25h10v-14h10v9h9v-23h11v11h6l4-39 7 43h5v-7h8v11h9v-21h11v20h12v4h13v-19h4v-7h4v-2h3v7h4v22h6v-17h8v16h10v-6h9v26Z"/>
+            <path fill="#558a7c" d="M0 274 82 245l43 6 26 17 49 7 34 21 52 4 35 13 83-10 58 8 36-12 37 1 81-25 33 5 45-11 63 9 77-28 66-6v97H0Z"/>
+            <path fill="#396f64" d="M0 263q120-32 214 45l69 16 101-1 76-8 57 2 69-15 71-4 91-22 87-3 65-33v97H0Z"/>
+            <path fill="#eef0d3" opacity=".84" d="M16 289h97l49 2 104 14-44 3 123 7 114 3-51 5H185l-58-20zm428 38 57-4 116-3-30-3 90-9 136 6 23 10-214 4Z"/>
+            <path fill="url(#water)" d="M0 331h900v129H0Z"/>
+            <path fill="url(#light)" d="M139 331h594l-87 37 64 6-143 20 65 16-89 32 75 18H210l142-71-36-16 63-12Z"/>
+            <path fill="url(#ripples)" opacity=".67" d="M0 332h900v128H0Z"/>
+            <path fill="#ffedbc" d="m391 345 132-1-122 4 78 3-136 1 75-4zm5 17h88l-62 3 33 2h-73zm36 13h87l-58 2h-57zm-54 15 134 1-81 3 39 4-113-2zm21 26h98l-32 3h-75z"/>
+            <path fill="#985433" opacity=".44" d="M294 350h31l-19 4 12 4-17 1-7-4h16ZM606 370h78l-22 6 13 2-67 4 31-6-35-2 56-2ZM609 387l64-3-15 4 15 2-56 2zm-4 12h34l-17 3Z"/>
+            <!-- Two spans, cable hangers and towers in perspective -->
+            <path d="M52 330Q202 323 321 188Q477 377 672 33Q777 175 918 188" fill="none" stroke="#b74729" stroke-width="2.6"/>
+            <path d="M61 329Q202 314 299 185Q435 381 627 29Q737 165 918 196L918 209 61 329Z" fill="url(#hangers)"/>
+            <path d="M61 329Q202 314 299 185Q435 381 627 29Q737 165 918 196" fill="none" stroke="#c64c29" stroke-width="3.3"/>
+            <path d="M62 329 900 209v20L65 332Z" fill="#833924"/>
+            <g transform="translate(50 331) skewY(-8.15)">
+              <path d="M0 0H875V14L0 4Z" fill="#d96a3b"/>
+              <path d="M0 0H875V14L0 4Z" fill="url(#truss)"/>
+              <path d="M0 0H870" stroke="#ffd68e" stroke-width="2"/>
+              <path d="M0-2h870" stroke="#c04a29" stroke-width="2.5"/>
+            </g>
+            <use href="#tower" transform="translate(299 185) scale(.49 .477)"/>
+            <use href="#tower" transform="translate(627 29) scale(1 .974)"/>
+            <path fill="#df6032" d="m617 247 66-10v6l-66 9zm-323 46 32-4v2l-32 5z"/>
+            <!-- Shoreline and sails -->
+            <path fill="#285b56" d="M0 294l71-18 40 4 17 10 48 9 28 13 17 22 30 13-65 8-29 18L0 388Z"/>
+            <path fill="#52846a" d="M0 313l80-29 32 5 23 11 46 7 20 10 8 11-53-7-53 3-57 21L0 369Z"/>
+            <path d="M516 393h32l-7 5h-20Z" fill="#224e4c"/>
+            <path d="m534 357-16 33h16Zm3 7v26h10Z" fill="#fff5d9"/>
+            <path d="M535 354v40" stroke="#34534d"/>
+            <path d="M527 400h17l-12 2 7 4h-11Z" fill="#ffeec3" opacity=".6"/>
+            <path fill="#37675c" d="M506 460l46-13 34-16 72-7 22-17 25-5 60-36 35-3 36-21 40-33 24-2v153Z"/>
+            <path fill="#88a563" d="m565 460 55-30 45-5 20-18 26-9 37-26 17-14 33-7 64-53 38-6v168Z"/>
+            <path fill="#407354" d="M667 460l72-60-25 3 25-16 31-26 25-5 45-36 60-19v159Z"/>
+            <path fill="#d5b968" d="m589 448 28-18 51-6 9-11 41-21 45-34 31-7 45-36-57 49-20 3-46 32-33 16-11 12-49 6Z"/>
+            <g fill="#22574a">
+              <use href="#grove" transform="translate(691 373) scale(.5)"/>
+              <use href="#grove" transform="translate(728 333) scale(.78)"/>
+              <use href="#grove" transform="translate(764 307)"/>
+              <use href="#grove" transform="translate(796 258) scale(1.3)"/>
+              <use href="#grove" transform="translate(841 212) scale(1.6)"/>
+            </g>
+            <path fill="#103f3c" d="m576 460 55-13 30 1 59-21 15 3 30-26 39-13 30-20 66-38v127Z"/>
+            <g fill="#103f3c">
+              <use href="#grove" transform="translate(715 401) scale(.6)"/>
+              <use href="#grove" transform="translate(757 362) scale(.92)"/>
+              <use href="#pine" transform="translate(804 309) scale(1.12)"/>
+              <use href="#grove" transform="translate(848 231) scale(1.92)"/>
+            </g>
+            <path fill="#082f2f" d="m687 460 28-6 22 1 31-18 21-1 5-13 25-3 40-32 41-4v76Z"/>
+          </g>
+        </svg>
+        <div class="wrap">
+            <div class="lookup">
+                <div class="eyebrow">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 26 22"><path d="M2 16h22M6 20h14M6 16a7 7 0 0 1 14 0M13 2v3M3 6l2 2m18-2-2 2M1 12h2m20 0h2"/></svg>
+                    National Weather Service data
+                </div>
+                <h1 id="title">Weather <em>Bridge</em></h1>
+                <p class="lead">U.S. forecasts, observations and alerts for people, apps and AI agents.</p>
+                <div class="search-area" id="search-area">
+                    <form id="search" role="search">
+                        <label class="sr-only" for="city">U.S. city and state</label>
+                        <div class="location-input">
+                            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+                            <input id="city" name="city" placeholder="City, state" value="San Francisco, CA" autocomplete="off" aria-controls="suggestions" aria-describedby="choice-count" required>
+                            <select id="units" aria-label="Temperature and wind units">
+                                <option value="us" aria-label="Fahrenheit and miles per hour">°F</option>
+                                <option value="metric" aria-label="Celsius and kilometers per hour">°C</option>
+                            </select>
+                        </div>
+                        <button class="primary" id="go">Check weather <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+                    </form>
+                    <div id="choice-count" class="sr-only" role="status"></div>
+                    <div class="suggestions" id="suggestions" hidden role="group" aria-label="Matching cities"></div>
+                    <div id="examples" class="examples">
+                        Try
+                        <button value="Seattle, WA">Seattle, WA</button>
+                        <button value="Austin, TX">Austin, TX</button>
+                        <button value="Springfield">Springfield</button>
+                    </div>
+                </div>
+                <div id="status" class="status" role="status"></div>
+                <noscript>Enable JavaScript for city search, or <a href="/v1/weather?city=San+Francisco%2C+CA">open the report as JSON</a>.</noscript>
+            </div>
+        </div>
+    </section>
+    <div class="wrap">
+        <section id="weather" hidden aria-label="Weather report">
+            <div class="weather-head">
+                <div>
+                    <h2 id="location"></h2>
+                    <div class="note" id="locationNote"></div>
+                </div>
+                <a href="/developer#rest" class="jump" id="report-request"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10 0 5-5-5-5m-3-3-4 16"/></svg> See request</a>
+            </div>
+            <div class="checks">
+                <span id="alertBadge" class="tag" role="status"></span>
+                <span class="note" id="freshness" role="status"></span>
+            </div>
+            <div id="alerts"></div>
+            <div class="notes" id="warnings"></div>
+            <div class="report">
+                <div class="current">
+                    <div class="eyebrow" id="observation-label">Station observation</div>
+                    <div id="temperature" class="temp"></div>
+                    <div id="condition"></div>
+                    <div class="metrics">
+                        <div>Wind <strong id="wind"></strong></div>
+                        <div>Humidity <strong id="humidity"></strong></div>
+                    </div>
+                    <div class="note" id="observed"></div>
+                </div>
+                <div class="outlook">
+                    <div class="eyebrow">Forecast</div>
+                    <h3 id="outlookTitle"></h3>
+                    <p id="summary"></p>
+                    <div class="note" id="proseUnits" hidden>Official NWS text uses °F and mph. Other values follow your selected units.</div>
+                    <div class="note" id="issued"></div>
+                </div>
+            </div>
+            <div class="section-top"><h3>Hourly forecast</h3><span class="note">Local time · Every 3 hours</span></div>
+            <div class="hourly" tabindex="0" role="region" aria-label="Hourly temperatures and precipitation">
+                <div id="chart" class="chart"></div>
+                <div id="hours" class="hours"></div>
+            </div>
+            <div class="section-top" id="daily-title"><h3>Daytime outlook</h3><span class="note">NWS forecast periods</span></div>
+            <div id="days" class="days"></div>
+        </section>
+        <section id="developer" class="quickstart" aria-labelledby="start-title">
+            <div class="section-top">
+                <h2 id="start-title">Developer quickstart</h2>
+                <span class="key-note"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0M12 15v2"/><rect x="4" y="10" width="16" height="11" rx="3"/></svg>No API key required</span>
+            </div>
+            <div class="quick-grid">
+                <div class="operation-list" role="group" id="operations" aria-label="Example operation"></div>
+                <div class="console">
+                    <div class="console-head">
+                        <div id="formats" role="tablist" aria-label="Request format">
+                            <button id="curl-tab" data-format="rest" role="tab" aria-selected="true" aria-controls="example-panel"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m8 0h8"/></svg>cURL</button>
+                            <button id="tool-tab" data-format="mcp" role="tab" aria-selected="false" aria-controls="example-panel" tabindex="-1"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 12 9-9a3 3 0 0 1 4 4L8 14m1-1 7-7a3 3 0 0 1 4 4L10 20l2 2M5 17l4-4"/></svg>MCP</button>
+                            <button id="cli-tab" data-format="cli" role="tab" aria-selected="false" aria-controls="example-panel" tabindex="-1"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10 0 5-5-5-5m-3-3-4 16"/></svg>CLI</button>
+                        </div>
+                        <button class="copy" id="example-copy" data-copy="example" aria-label="Copy example"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.4"/><path d="M4 15.5H3.5v-10a2 2 0 0 1 2-2h10V4"/></svg><span>Copy</span></button>
+                    </div>
+                    <div id="example-panel" role="tabpanel" aria-labelledby="curl-tab" tabindex="0">
+                        <pre id="example"></pre>
+                        <p id="example-description"></p>
+                        <div class="console-actions">
+                            <a id="open-explorer" href="/developer#rest">Open in explorer <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+                            <a id="jsonLink" href="/v1/weather?city=San+Francisco%2C+CA">View JSON <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+<footer class="wrap site-footer">
+    <div>Weather from the <a href="https://www.weather.gov/">National Weather Service</a> · Cities from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</div>
+    <a href="https://github.com/marknorgren/weather-bridge">Source on GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</footer>
+<div role="status" id="copy-status" class="toast"></div>
+<script src="/assets/weather.js"></script>
+</body>
+</html>

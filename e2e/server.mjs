@@ -7,6 +7,10 @@ const files = new Map([
     ['/developer', ['web/developer.html', 'text/html']],
     ['/assets/weather.js', ['web/weather.js', 'text/javascript']],
     ['/assets/developer.js', ['web/developer.js', 'text/javascript']],
+    ['/assets/requests.js', ['frontend/requests.js', 'text/javascript']],
+    ['/assets/bridge.css', ['web/bridge.css', 'text/css']],
+    ['/assets/mark.svg', ['web/mark.svg', 'image/svg+xml']],
+    ['/openapi.json', ['openapi.json', 'application/json']],
 ]);
 const server = createServer(async (request, response) => {
     const file = files.get(new URL(request.url, 'http://localhost').pathname);

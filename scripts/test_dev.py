@@ -26,6 +26,8 @@ class DevelopmentLoopTests(unittest.TestCase):
                 "web/vendor/scalar-1.72.1.js",
                 "web/weather.ts",
                 "web/developer.js",
+                "web/bridge.css",
+                "web/mark.svg",
                 "frontend/build.mjs",
                 "openapi.json",
                 "frontend/schema.d.ts",
@@ -46,6 +48,8 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertNotIn("web/vendor/scalar-1.72.1.js", snapshot)
         self.assertIn("web/weather.ts", snapshot)
         self.assertIn("web/developer.js", snapshot)
+        self.assertIn("web/bridge.css", snapshot)
+        self.assertIn("web/mark.svg", snapshot)
         self.assertIn("frontend/build.mjs", snapshot)
         self.assertNotIn("openapi.json", snapshot)
         self.assertNotIn("frontend/schema.d.ts", snapshot)

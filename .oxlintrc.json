@@ -42,7 +42,7 @@
             }
         },
         {
-            "files": ["web/developer.js"],
+            "files": ["web/developer.js", "frontend/requests.js"],
             "env": {
                 "browser": true
             }

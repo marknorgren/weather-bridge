@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium, webkit } = require('@playwright/test');
 
 const root = path.resolve(__dirname, '../target/docs-site');
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
   try {
     const name = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
@@ -22,6 +22,8 @@ const server = http.createServer(async (req, res) => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   try {
+    const spec = JSON.parse(await fs.readFile(path.join(root, 'openapi.json'), 'utf8'));
+    const api = spec.servers[0].url;
     for (const engine of (process.env.DOCS_TEST_CHROMIUM_ONLY ? [chromium] : [chromium, webkit])) {
       const browser = await engine.launch(engine === chromium && process.env.DOCS_TEST_CHROMIUM_EXECUTABLE ? { executablePath: process.env.DOCS_TEST_CHROMIUM_EXECUTABLE } : {});
       try {
@@ -32,12 +34,39 @@ const server = http.createServer(async (req, res) => {
           await page.route('**/*', async route => {
             const url = new URL(route.request().url());
             if (url.origin === origin) return route.continue();
-            if (url.origin === 'https://bridge.wx.mrkd.co' && url.pathname === '/v1/weather') {
+            if (url.origin === api && url.pathname === '/v1/weather') {
               assert.equal(url.searchParams.get('city'), 'Minneapolis, MN');
               return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { location: { name: 'Minneapolis, MN' }, summary: 'Docs regression response', alertsStatus: 'checked' }, meta: { attribution: [] } }) });
             }
             return route.abort();
           });
+          await page.setViewportSize({ width: 320, height: 800 });
+          await page.goto(`${origin}/index.html`);
+          assert.equal(await page.locator('.brand img').evaluate(img => img.complete && img.naturalWidth > 0), true);
+          const pairs = await page.locator('#operations a').evaluateAll(links =>
+            links.map(link => {
+              const url = new URL(link.href);
+              return [url.origin, url.pathname, url.hash];
+            })
+          );
+          const tools = ['get_weather', 'get_hourly_forecast', 'get_active_alerts', 'search_cities'];
+          assert.deepEqual(pairs, tools.flatMap(tool => ['rest', 'mcp'].map(mode =>
+            [api, '/developer', `#${mode}?tool=${tool}`]
+          )), 'each operation should link to the paired builder in both interfaces');
+          assert.equal(await page.locator('#retry-request').textContent(),
+            `curl '${api}/v1/weather?cityId=4250542&units=metric'`);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          const copy = page.locator('[data-copy="first-request"]');
+          assert.equal(await page.locator('.terminal a').evaluate(el => el.getClientRects().length), 1,
+            'Keep the explorer link together beside or below the copy button');
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw Error('Denied'); } } });
+          });
+          await copy.click();
+          assert.equal(await page.evaluate(() => getSelection().toString()), await page.locator('#first-request').textContent());
+          assert.match(await page.getByRole('status').innerText(), /manually/);
+          await page.setViewportSize(viewport);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
           await page.goto(`${origin}/rest.html#GET/v1/weather`);
           await page.getByRole('button', { name: 'Test Request (get /v1/weather)', exact: true }).click();
           const client = page.getByRole('dialog', { name: 'API Client' });
@@ -71,7 +100,7 @@ const server = http.createServer(async (req, res) => {
           const cityValue = row.getByPlaceholder('Value', { exact: true });
           await cityValue.fill('Minneapolis, MN');
           await cityValue.press('Enter');
-          await client.getByRole('button', { name: 'Send get request to https://bridge.wx.mrkd.co/v1/weather', exact: true }).click();
+          await client.getByRole('button', { name: `Send get request to ${api}/v1/weather`, exact: true }).click();
           const response = client.getByRole('region', { name: 'Response', exact: true });
           await response.getByRole('link', { name: '200 OK', exact: true }).waitFor();
           await response.getByText('Docs regression response', { exact: false }).waitFor();
@@ -83,6 +112,16 @@ const server = http.createServer(async (req, res) => {
           assert.deepEqual(errors, [], 'No browser rendering errors');
           // Authored pages retain their own typography and table styles.
           await page.goto(`${origin}/mcp.html`);
+          const retry = JSON.parse(await page.locator('#retry-call').textContent());
+          assert.deepEqual(retry, { name: 'get_weather', arguments: {cityId: 4250542, units: 'metric'} });
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+          });
+          await page.locator('[data-copy="retry-call"]').click();
+          assert.deepEqual(JSON.parse(await page.evaluate(() => window.copied)), retry);
+          assert.match(await page.getByRole('status').innerText(), /Copied/);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          assert.deepEqual(errors, [], 'No guide rendering errors');
           assert.equal(await page.locator('.wrap h2').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 31);
           assert.equal(await page.locator('.wrap td').first().evaluate(el => getComputedStyle(el).paddingTop), '14px');
           await page.close();

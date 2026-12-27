@@ -1,4 +1,5 @@
 import { createWeatherClient, LatestRequest } from './api.ts';
+import { explorerPath } from './requests.js';
 import type { components, paths } from './schema.d.ts';
 type Alert = components['schemas']['Alert'];
 type City = components['schemas']['City'];
@@ -11,21 +12,28 @@ type PageEnvironment = Pick<
     | 'HTMLInputElement'
     | 'HTMLSelectElement'
     | 'HTMLButtonElement'
-    | 'HTMLAnchorElement'
     | 'fetch'
     | 'Date'
     | 'setTimeout'
     | 'clearTimeout'
 >;
 
-export function mountWeatherPage(environment: PageEnvironment): void {
+export type ExampleLocation = {
+    city: string;
+    cityId?: number;
+    units: components['schemas']['Units'];
+};
+
+export function mountWeatherPage(
+    environment: PageEnvironment,
+    onLocation?: (place: ExampleLocation) => void,
+): void {
     const {
         document,
         location,
         HTMLInputElement,
         HTMLSelectElement,
         HTMLButtonElement,
-        HTMLAnchorElement,
         fetch,
         Date,
         setTimeout,
@@ -54,15 +62,9 @@ export function mountWeatherPage(environment: PageEnvironment): void {
         if (!(node instanceof HTMLButtonElement)) throw new Error(`Invalid button: ${id}`);
         return node;
     }
-    function link(id: string) {
-        const node = $(id);
-        if (!(node instanceof HTMLAnchorElement)) throw new Error(`Invalid link: ${id}`);
-        return node;
-    }
     const cityInput = input('city');
     const unitsInput = select('units');
     const go = button('go');
-    const jsonLink = link('jsonLink');
     let selected: City | null = null;
     let lastQuery: WeatherQuery = { city: cityInput.value };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,45 +113,57 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             ? `${Math.round(q.value)} ${q.unit}`
             : 'Unavailable';
     }
-    function developer(query: WeatherQuery) {
-        const params = new URLSearchParams();
-        for (const [key, value] of Object.entries({ ...query, units: units() })) {
-            if (value !== undefined) params.set(key, String(value));
-        }
-        const path = '/v1/weather?' + params;
-        text('curl', `curl '${location.origin}${path}'`);
-        jsonLink.href = path;
-        text('mcpUrl', location.origin + '/mcp');
+    function updateExample() {
+        onLocation?.({ city: cityInput.value.trim(), cityId: selected?.id, units: units() });
     }
-    function choices(cities: City[]) {
+    function choices(matches: City[], explicit = false) {
+        const cities = matches.filter((city) => Number.isSafeInteger(city.id) && city.id > 0);
+        $('suggestions').className = explicit ? 'suggestions explicit' : 'suggestions';
         $('suggestions').replaceChildren();
         for (const city of cities) {
             const button = el('button', null, `${city.name}, ${city.state}`);
             button.type = 'button';
-            button.append(el('span', null, `${city.stateName} · ${city.country}`));
-            button.addEventListener('click', () => {
+            button.append(el('span', null, `${city.stateName} · ${city.country} · ID ${city.id}`));
+            button.addEventListener('click', (event) => {
                 selected = city;
                 cityInput.value = `${city.name}, ${city.state}`;
-                cancelSearch();
+                if (event.detail === 0) cityInput.focus();
                 closeChoices();
+                updateExample();
                 void load({ cityId: city.id });
             });
             $('suggestions').append(button);
         }
         $('suggestions').hidden = !cities.length;
-        cityInput.setAttribute('aria-expanded', String(Boolean(cities.length)));
+        if (
+            explicit &&
+            cities.length &&
+            document.activeElement instanceof HTMLButtonElement &&
+            $('search-area').contains(document.activeElement)
+        )
+            $('suggestions').querySelector('button')?.focus();
+        text(
+            'choice-count',
+            cities.length
+                ? `${cities.length} matching ${cities.length === 1 ? 'city' : 'cities'}. Use the down arrow to choose.`
+                : '',
+        );
     }
     function closeChoices() {
-        $('suggestions').hidden = true;
-        cityInput.setAttribute('aria-expanded', 'false');
-    }
-    function cancelSearch() {
         clearTimeout(timer);
         searchRequests.cancel();
+        $('suggestions').hidden = true;
+        text('choice-count', '');
     }
+    function dismissOutside(event: Event) {
+        if (!event.composedPath().includes($('search-area'))) closeChoices();
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
     cityInput.addEventListener('input', () => {
         selected = null;
-        cancelSearch();
+        closeChoices();
+        updateExample();
         timer = setTimeout(async () => {
             if (cityInput.value.trim().length < 2) {
                 closeChoices();
@@ -190,12 +204,22 @@ export function mountWeatherPage(environment: PageEnvironment): void {
     });
     $('search').addEventListener('submit', (event) => {
         event.preventDefault();
-        cancelSearch();
         closeChoices();
+        updateExample();
         void load(selected ? { cityId: selected.id } : { city: cityInput.value.trim() });
     });
+    $('examples').addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLButtonElement)) return;
+        selected = null;
+        cityInput.value = target.value;
+        closeChoices();
+        updateExample();
+        void load({ city: target.value });
+    });
     unitsInput.addEventListener('change', () => {
-        void load(lastQuery);
+        updateExample();
+        if (displayedReport || weatherController) void load(lastQuery);
     });
     // Match the service's two-minute source window; hidden tabs resume on visibility.
     const REFRESH_MS = 120000,
@@ -229,9 +253,15 @@ export function mountWeatherPage(environment: PageEnvironment): void {
                 ? `${d.alerts.length} active alert${d.alerts.length === 1 ? '' : 's'}`
                 : 'No active alerts';
         const c = d.current;
+        text('observation-label', 'Station observation');
+        $('observation-label').className = 'eyebrow';
         if (c) {
             const observed = Date.parse(c.observedAt);
             const stale = c.stale || !Number.isFinite(observed) || Date.now() - observed > 7200000;
+            if (stale) {
+                text('observation-label', 'Older observation');
+                $('observation-label').className = 'eyebrow warning';
+            }
             text(
                 'observed',
                 `${stale ? 'Older observation · ' : ''}${time(c.observedAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · Station ${c.station}, ${c.stationDistanceKm} km away`,
@@ -271,7 +301,6 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             controller.abort();
         }, REQUEST_TIMEOUT_MS);
         lastQuery = query;
-        developer(query);
         go.disabled = true;
         text(
             'status',
@@ -285,21 +314,22 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             displayedReport = null;
             $('weather').hidden = true;
         }
-        $('empty').hidden = true;
         freshness();
         try {
+            const request = { ...query, units: units() };
             const {
                 data,
                 error,
                 response: res,
             } = await api.GET('/v1/weather', {
-                params: { query: { ...query, units: units() } },
+                params: { query: request },
                 signal: controller.signal,
             });
             if (controller !== weatherController) return;
             if (!res.ok || !data) {
                 const first = error?.errors?.[0];
-                if (!refresh) choices(first?.choices || []);
+                if (!refresh && (!query.city || query.city === cityInput.value.trim()))
+                    choices(first?.choices || [], true);
                 failureMessage = first?.detail || failureMessage;
                 throw new Error(failureMessage);
             }
@@ -324,6 +354,8 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             freshUntil = Date.now() + Math.min(remaining, Math.max(0, REFRESH_MS - serverAge));
             freshness();
             text('status', '');
+            $('report-request').setAttribute('href', explorerPath('rest', 'get_weather', request));
+            $('overview').setAttribute('data-compact', '');
             $('weather').hidden = false;
             // A near-expired CDN response must not create a tight polling loop.
             scheduleRefresh(Math.max(10000, Math.min(REFRESH_MS, freshUntil - Date.now())));
@@ -500,7 +532,7 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             const startsAt = period?.startsAt ?? new Date(slot).toISOString();
             const cell = el('div', 'hour', time(startsAt, { hour: 'numeric' }));
             if (!period) {
-                cell.append(el('strong', null, '—'), el('div', 'rain', 'Hour unavailable'));
+                cell.append(el('strong', null, '—'), el('div', 'precip', 'Hour unavailable'));
                 $('hours').append(cell);
                 continue;
             }
@@ -512,13 +544,14 @@ export function mountWeatherPage(environment: PageEnvironment): void {
                 ),
                 el(
                     'div',
-                    'rain',
+                    'precip',
                     period.precipitationProbabilityPercent === null
-                        ? 'Rain chance unknown'
-                        : `${period.precipitationProbabilityPercent}% rain`,
+                        ? 'Precip. unknown'
+                        : `${period.precipitationProbabilityPercent}% precip.`,
                 ),
             );
             cell.title = period.condition?.trim() || 'Conditions unavailable';
+            if (slots.length === 1) cell.append(el('span', 'note', cell.title));
             $('hours').append(cell);
         }
         const known = samples.flatMap(({ period, ...sample }) =>
@@ -526,7 +559,7 @@ export function mountWeatherPage(environment: PageEnvironment): void {
                 ? [{ ...sample, value: period.temperature.value }]
                 : [],
         );
-        if (!known.length) return;
+        if (known.length < 2) return;
         const values = known.map((sample) => sample.value);
         const ns = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(ns, 'svg');
@@ -559,12 +592,12 @@ export function mountWeatherPage(environment: PageEnvironment): void {
                 'd',
                 `M${first.x} 130 L${segment.map(({ x, y }) => `${x} ${y}`).join(' L')} L${last.x} 130 Z`,
             );
-            area.setAttribute('fill', '#e5f2f7');
+            area.setAttribute('fill', 'var(--brand-soft)');
             svg.append(area);
             const line = document.createElementNS(ns, 'polyline');
             line.setAttribute('points', segment.map(({ x, y }) => `${x},${y}`).join(' '));
             line.setAttribute('fill', 'none');
-            line.setAttribute('stroke', '#076a93');
+            line.setAttribute('stroke', 'var(--accent)');
             line.setAttribute('stroke-width', '2.5');
             svg.append(line);
         }
@@ -573,10 +606,10 @@ export function mountWeatherPage(environment: PageEnvironment): void {
             dot.setAttribute('cx', String(x));
             dot.setAttribute('cy', String(y));
             dot.setAttribute('r', '4');
-            dot.setAttribute('fill', '#076a93');
+            dot.setAttribute('fill', 'var(--accent)');
             svg.append(dot);
         }
         $('chart').append(svg);
     }
-    developer(lastQuery);
+    updateExample();
 }

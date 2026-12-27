@@ -61,7 +61,7 @@ For each handwritten source change, the watcher runs these steps in order:
 3. Build the `dev-fixture` example.
 4. Stop the previous fixture process group and start the newly built binary.
 
-The watcher tracks Rust, examples, shared fixtures, frontend source, HTML, city data, and package/config changes. It excludes generated files, `target/`, `node_modules/`, and Pages-only vendor assets, so generation does not cause another build.
+The watcher tracks Rust, examples, shared fixtures, frontend source, HTML, CSS, SVG, city data, and package/config changes. It excludes generated files, `target/`, `node_modules/`, and Pages-only vendor assets, so generation does not cause another build.
 
 If a generation or build command fails, the existing successfully built fixture stays running. The watcher prints the failed phase and waits. Fixing and saving a source file runs the pipeline again; a successful retry prints `build recovered` before replacing the server. Ctrl-C or termination stops the complete fixture process group, with a five-second bound before a forced stop.
 

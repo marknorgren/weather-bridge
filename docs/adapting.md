@@ -4,6 +4,8 @@ Weather Bridge can be used as a service starter, but a fork must replace project
 
 ## Identity and public contract
 
+Replace the [Marked Systems mark](../web/mark.svg), name and links in the [weather page](../web/index.html), [API explorer](../web/developer.html), [static guides](site/) and README. Update the operation labels, CLI commands and REST-to-MCP mapping in [frontend/requests.js](../frontend/requests.js).
+
 - Rename the Cargo package, binary, crate imports, CLI help, MCP server name and instructions, browser titles, OpenAPI title, artifact names, and infrastructure resource prefixes. Search for both `weather-bridge` and `weather_bridge`.
 - Replace the repository, Pages, demo, source, contact, and license URLs. The current defaults include `github.com/marknorgren/weather-bridge`, `marknorgren.github.io/weather-bridge`, and `bridge.wx.mrkd.co`.
 - Choose a new environment-variable prefix and update Clap bindings, deployment templates, workflows, examples, and docs together. Current runtime names use `WEATHER_BRIDGE_*`; release builds also use `WEATHER_BRIDGE_BUILD_REVISION`.

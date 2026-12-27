@@ -36,6 +36,13 @@ curl -i 'http://127.0.0.1:8790/v1/cities?q=Springfield'
 409 `AMBIGUOUS_CITY` error with choices; city search returns the choices without
 calling the fixture NWS server.
 
+In `/developer`, try **Weather report** for Seattle, switch between REST and MCP,
+and compare the observation and alert status. Use **Try Springfield** to see the
+choices. Selecting one prepares a retry by ID. The synthetic forecast only covers
+the Seattle grid point, so a Springfield forecast retry returns
+`OUTSIDE_COVERAGE`. This describes the fixture's limits. It says nothing about
+live coverage for that city.
+
 The same process exposes Streamable HTTP MCP at
 <http://127.0.0.1:8790/mcp>. For example, this calls the real `get_weather` MCP
 tool over the synthetic service:

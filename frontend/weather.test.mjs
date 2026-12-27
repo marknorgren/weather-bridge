@@ -606,6 +606,12 @@ async function chart(hourly) {
     };
 }
 
+test('a single hourly period displays its values without implying a temperature trend', async () => {
+    const { cells, dots } = await chart([hour(0)]);
+    assert.deepEqual(cells, ['8 PM 60°']);
+    assert.deepEqual(dots, []);
+});
+
 test('a complete day of hours draws one line through every third hour', async () => {
     const { cells, lines, areas, dots } = await chart(day.map((offset) => hour(offset)));
     assert.deepEqual(cells, [

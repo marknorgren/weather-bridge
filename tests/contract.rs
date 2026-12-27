@@ -220,18 +220,18 @@ fn response_schema<'a>(spec: &'a Value, route: &str, status: u16) -> &'a Value {
 }
 
 struct Exchange {
-    route: &'static str,
+    route: String,
     status: u16,
     body: Value,
     label: String,
 }
-async fn get(weather: &Arc<Weather>, path: &'static str, verify: Option<OriginVerify>) -> Exchange {
+async fn get(weather: &Arc<Weather>, path: &str, verify: Option<OriginVerify>) -> Exchange {
     exchange(weather, path, verify, Vec::new()).await
 }
 
 async fn exchange(
     weather: &Arc<Weather>,
-    path: &'static str,
+    path: &str,
     verify: Option<OriginVerify>,
     body: Vec<u8>,
 ) -> Exchange {
@@ -251,7 +251,7 @@ async fn exchange(
     let status = response.status().as_u16();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     Exchange {
-        route: path.split('?').next().unwrap(),
+        route: path.split('?').next().unwrap().to_owned(),
         status,
         body: serde_json::from_slice(&bytes).unwrap(),
         label: format!("GET {path} -> {status}"),
@@ -365,7 +365,7 @@ async fn fixture_responses_match_openapi() {
     let mut failures = Vec::new();
     let exchanges = exchanges().await;
     for exchange in &exchanges {
-        let schema = response_schema(&spec, exchange.route, exchange.status);
+        let schema = response_schema(&spec, &exchange.route, exchange.status);
         for error in validator.errors(schema, &exchange.body) {
             failures.push(format!("{}: {error}", exchange.label));
         }
@@ -596,6 +596,111 @@ async fn mcp_structured_content_matches_advertised_output_schema() {
     }
     assert!(failures.is_empty(), "MCP drift:\n{}", failures.join("\n"));
 }
+
+#[tokio::test]
+async fn mcp_identifies_the_service_and_its_tools() {
+    let h = fixture(Faults::default()).await;
+    let init = mcp(
+        &h.weather,
+        "initialize",
+        json!({
+            "clientInfo": {"name": "contract-test", "version": "1"},
+            "protocolVersion": "2025-11-25",
+            "capabilities": {}
+        }),
+    )
+    .await;
+    let info = &init["result"]["serverInfo"];
+    assert_eq!(info["name"], env!("CARGO_PKG_NAME"));
+    assert_eq!(info["version"], spec()["info"]["version"]);
+    assert_eq!(info["title"], "Weather Bridge · Marked Systems");
+    let list = mcp(&h.weather, "tools/list", json!({})).await;
+    for tool in list["result"]["tools"].as_array().unwrap() {
+        assert!(
+            tool["title"].as_str().is_some_and(|t| !t.trim().is_empty()),
+            "{}",
+            tool["name"]
+        );
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+    }
+}
+
+/// The two calls share sources, but assembly time and observation age advance between calls.
+fn comparable_report(mut envelope: Value) -> Value {
+    if let Some(report) = envelope["data"].as_object_mut() {
+        report.remove("assembledAt");
+        if let Some(observation) = report.get_mut("current").and_then(Value::as_object_mut) {
+            observation.remove("ageSeconds");
+        }
+    }
+    envelope
+}
+
+/// A client can take an example from discovery, run it unchanged and repeat it over REST.
+/// Exercise the actual example objects so a stale ID or a renamed argument fails here.
+#[tokio::test]
+async fn discovered_examples_work_over_mcp_and_rest() {
+    let h = fixture(Faults::default()).await;
+    let list = mcp(&h.weather, "tools/list", json!({})).await;
+    let spec = spec();
+    for tool in list["result"]["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let route = match name {
+            "search_cities" => "/v1/cities",
+            "get_weather" => "/v1/weather",
+            "get_hourly_forecast" => "/v1/forecast/hourly",
+            "get_active_alerts" => "/v1/alerts",
+            _ => panic!("unpaired tool {name}"),
+        };
+        let examples = tool["inputSchema"]["examples"]
+            .as_array()
+            .unwrap_or_else(|| panic!("missing argument examples for {name}"));
+        assert!(!examples.is_empty());
+        if name != "search_cities" {
+            for key in ["city", "cityId", "lat", "lon"] {
+                assert!(
+                    examples.iter().any(|args| args.get(key).is_some()),
+                    "{name}: {key}"
+                );
+            }
+        }
+        for args in examples {
+            let call = json!({"name": name, "arguments": args});
+            let result = &mcp(&h.weather, "tools/call", call).await["result"];
+            assert_eq!(result["isError"], false, "{name} {args}: {result}");
+            let content = &result["structuredContent"];
+            let mut url = reqwest::Url::parse("http://localhost").unwrap();
+            for (key, value) in args.as_object().unwrap() {
+                let key = if key == "query" { "q" } else { key };
+                let value = value
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| value.to_string());
+                url.query_pairs_mut().append_pair(key, &value);
+            }
+            let path = format!("{route}?{}", url.query().unwrap());
+            let rest = get(&h.weather, &path, None).await;
+            assert_eq!(rest.status, 200, "{path}: {}", rest.body);
+            if name == "search_cities" {
+                assert!(!content["data"].as_array().unwrap().is_empty());
+            }
+            assert_eq!(
+                comparable_report(rest.body),
+                comparable_report(content.clone()),
+                "{path}"
+            );
+        }
+        let op = &spec["paths"][route]["get"];
+        assert!(
+            op["description"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(name),
+            "{route} should name {name}"
+        );
+    }
+}
+
 /// A state cannot separate two places in the same state, so REST and MCP must both say how
 /// to use the ID that each choice carries.
 #[tokio::test]

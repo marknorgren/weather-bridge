@@ -540,24 +540,148 @@ SOFTWARE.
     }
   };
 
+  // frontend/requests.js
+  var operations = [
+    {
+      tool: "get_weather",
+      path: "/v1/weather",
+      label: "Weather report",
+      command: "weather",
+      description: "Station conditions, the forecast and official alerts."
+    },
+    {
+      tool: "get_hourly_forecast",
+      path: "/v1/forecast/hourly",
+      label: "Hourly forecast",
+      command: "hourly",
+      description: "Up to 24 forecast periods. Check each start time for gaps."
+    },
+    {
+      tool: "get_active_alerts",
+      path: "/v1/alerts",
+      label: "Active alerts",
+      command: "alerts",
+      description: "Official alerts and instructions, even if the forecast is unavailable."
+    },
+    {
+      tool: "search_cities",
+      path: "/v1/cities",
+      label: "City search",
+      command: "cities",
+      description: "Find a city by name or prefix and use its ID for a precise match."
+    }
+  ];
+  function toolCall(id, name, args) {
+    return { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } };
+  }
+  function explorerPath(mode, tool, args) {
+    const params = new URLSearchParams({ tool });
+    for (const [key, value] of Object.entries(args)) {
+      if (value !== void 0) params.append(key, String(value));
+    }
+    return "/developer#" + mode + "?" + params;
+  }
+  function parameters(op, args) {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(args)) {
+      if (value === void 0) continue;
+      params.set(op.tool === "search_cities" && name === "query" ? "q" : name, String(value));
+    }
+    return params;
+  }
+  function restPath(op, args) {
+    return op.path + "?" + parameters(op, args);
+  }
+  function quote(value) {
+    return "'" + value.replaceAll("'", "'\\''") + "'";
+  }
+  function curl(origin, op, args) {
+    const lines = ["curl --get " + quote(origin + op.path)];
+    for (const [key, value] of parameters(op, args)) {
+      lines.push("  --data-urlencode " + quote(key + "=" + value));
+    }
+    return lines.join(" \\\n");
+  }
+  function cli(op, args) {
+    const command = "weather-bridge " + op.command;
+    if (op.tool === "search_cities") return command + " --json -- " + quote(args.query ?? "");
+    const flags = " --units " + (args.units === "metric" ? "metric" : "us") + " --json";
+    return command + flags + (args.cityId !== void 0 ? " --city-id " + args.cityId : " -- " + quote(args.city ?? ""));
+  }
+  function showCode(node, code) {
+    if (code.length > 32e3) {
+      node.textContent = code;
+      return;
+    }
+    const fragment = node.ownerDocument.createDocumentFragment();
+    const tokens = /"(?:\\.|[^"\\])*"|'[^']*'|--[a-z-]+|\b(?:curl|weather-bridge|true|false|null|\d+)\b/g;
+    let at = 0;
+    for (const match of code.matchAll(tokens)) {
+      fragment.append(code.slice(at, match.index));
+      const span = node.ownerDocument.createElement("span");
+      const word = match[0];
+      at = match.index + word.length;
+      span.className = code[at] === ":" ? "key" : word.startsWith('"') || word.startsWith("'") ? "string" : "literal";
+      span.textContent = word;
+      fragment.append(span);
+    }
+    fragment.append(code.slice(at));
+    node.replaceChildren(fragment);
+  }
+  function enableCopy(doc) {
+    const feedback = doc.getElementById("copy-status");
+    if (!feedback) return;
+    const view = doc.defaultView;
+    if (!view) return;
+    let timer = 0;
+    for (const button of doc.querySelectorAll("button[data-copy]")) {
+      button.addEventListener("click", async () => {
+        const target = doc.getElementById(button.getAttribute("data-copy") ?? "");
+        if (!target?.textContent) return;
+        view.clearTimeout(timer);
+        try {
+          await view.navigator.clipboard.writeText(target.textContent);
+          feedback.textContent = "Copied to clipboard";
+        } catch {
+          view.getSelection()?.selectAllChildren(target);
+          feedback.textContent = "Clipboard unavailable. Copy the selected text manually.";
+        }
+        timer = view.setTimeout(() => {
+          feedback.textContent = "";
+        }, 3e3);
+      });
+    }
+  }
+  function bindTabs(tabs, onSelect) {
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener("click", () => onSelect(index));
+      tab.addEventListener("keydown", (event) => {
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : null;
+        if (next === null) return;
+        event.preventDefault();
+        onSelect(next);
+        tabs[next]?.focus();
+      });
+    }
+  }
+
   // frontend/weather-page.ts
-  function mountWeatherPage(environment) {
+  function mountWeatherPage(environment, onLocation) {
     const {
-      document,
-      location,
+      document: document2,
+      location: location2,
       HTMLInputElement,
       HTMLSelectElement,
       HTMLButtonElement,
-      HTMLAnchorElement,
       fetch: fetch2,
       Date,
       setTimeout,
       clearTimeout
     } = environment;
-    const api = createWeatherClient(location.origin, fetch2);
+    const api = createWeatherClient(location2.origin, fetch2);
     const searchRequests = new LatestRequest();
     function $(id) {
-      const node = document.getElementById(id);
+      const node = document2.getElementById(id);
       if (!node) throw new Error(`Missing page element: ${id}`);
       return node;
     }
@@ -576,15 +700,9 @@ SOFTWARE.
       if (!(node instanceof HTMLButtonElement)) throw new Error(`Invalid button: ${id}`);
       return node;
     }
-    function link(id) {
-      const node = $(id);
-      if (!(node instanceof HTMLAnchorElement)) throw new Error(`Invalid link: ${id}`);
-      return node;
-    }
     const cityInput = input("city");
     const unitsInput = select("units");
     const go = button("go");
-    const jsonLink = link("jsonLink");
     let selected = null;
     let lastQuery = { city: cityInput.value };
     let timer;
@@ -593,7 +711,7 @@ SOFTWARE.
       $(id).textContent = value;
     };
     function el(tag, className, value) {
-      const node = document.createElement(tag);
+      const node = document2.createElement(tag);
       if (className) node.className = className;
       if (value !== void 0) node.textContent = value;
       return node;
@@ -624,45 +742,50 @@ SOFTWARE.
     function quantity(q) {
       return q && typeof q.value === "number" ? `${Math.round(q.value)} ${q.unit}` : "Unavailable";
     }
-    function developer(query) {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries({ ...query, units: units() })) {
-        if (value !== void 0) params.set(key, String(value));
-      }
-      const path = "/v1/weather?" + params;
-      text("curl", `curl '${location.origin}${path}'`);
-      jsonLink.href = path;
-      text("mcpUrl", location.origin + "/mcp");
+    function updateExample() {
+      onLocation?.({ city: cityInput.value.trim(), cityId: selected?.id, units: units() });
     }
-    function choices(cities) {
+    function choices(matches, explicit = false) {
+      const cities = matches.filter((city) => Number.isSafeInteger(city.id) && city.id > 0);
+      $("suggestions").className = explicit ? "suggestions explicit" : "suggestions";
       $("suggestions").replaceChildren();
       for (const city of cities) {
         const button2 = el("button", null, `${city.name}, ${city.state}`);
         button2.type = "button";
-        button2.append(el("span", null, `${city.stateName} \xB7 ${city.country}`));
-        button2.addEventListener("click", () => {
+        button2.append(el("span", null, `${city.stateName} \xB7 ${city.country} \xB7 ID ${city.id}`));
+        button2.addEventListener("click", (event) => {
           selected = city;
           cityInput.value = `${city.name}, ${city.state}`;
-          cancelSearch();
+          if (event.detail === 0) cityInput.focus();
           closeChoices();
+          updateExample();
           void load({ cityId: city.id });
         });
         $("suggestions").append(button2);
       }
       $("suggestions").hidden = !cities.length;
-      cityInput.setAttribute("aria-expanded", String(Boolean(cities.length)));
+      if (explicit && cities.length && document2.activeElement instanceof HTMLButtonElement && $("search-area").contains(document2.activeElement))
+        $("suggestions").querySelector("button")?.focus();
+      text(
+        "choice-count",
+        cities.length ? `${cities.length} matching ${cities.length === 1 ? "city" : "cities"}. Use the down arrow to choose.` : ""
+      );
     }
     function closeChoices() {
-      $("suggestions").hidden = true;
-      cityInput.setAttribute("aria-expanded", "false");
-    }
-    function cancelSearch() {
       clearTimeout(timer);
       searchRequests.cancel();
+      $("suggestions").hidden = true;
+      text("choice-count", "");
     }
+    function dismissOutside(event) {
+      if (!event.composedPath().includes($("search-area"))) closeChoices();
+    }
+    document2.addEventListener("pointerdown", dismissOutside);
+    document2.addEventListener("focusin", dismissOutside);
     cityInput.addEventListener("input", () => {
       selected = null;
-      cancelSearch();
+      closeChoices();
+      updateExample();
       timer = setTimeout(async () => {
         if (cityInput.value.trim().length < 2) {
           closeChoices();
@@ -689,7 +812,7 @@ SOFTWARE.
     });
     $("suggestions").addEventListener("keydown", (event) => {
       const buttons = [...$("suggestions").querySelectorAll("button")];
-      const index = buttons.findIndex((button2) => button2 === document.activeElement);
+      const index = buttons.findIndex((button2) => button2 === document2.activeElement);
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
@@ -701,12 +824,22 @@ SOFTWARE.
     });
     $("search").addEventListener("submit", (event) => {
       event.preventDefault();
-      cancelSearch();
       closeChoices();
+      updateExample();
       void load(selected ? { cityId: selected.id } : { city: cityInput.value.trim() });
     });
+    $("examples").addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement)) return;
+      selected = null;
+      cityInput.value = target.value;
+      closeChoices();
+      updateExample();
+      void load({ city: target.value });
+    });
     unitsInput.addEventListener("change", () => {
-      void load(lastQuery);
+      updateExample();
+      if (displayedReport || weatherController) void load(lastQuery);
     });
     const REFRESH_MS = 12e4, REQUEST_TIMEOUT_MS = 55e3;
     let refreshTimer;
@@ -726,9 +859,15 @@ SOFTWARE.
       badge.className = "tag" + (expired || d.alerts.length || d.alertsStatus !== "checked" ? " warning" : "");
       badge.textContent = expired ? d.alerts.length ? `Previous alerts \xB7 ${d.alerts.length}` : "Alerts need refresh" : d.alertsStatus !== "checked" ? "Alerts unavailable" : d.alerts.length ? `${d.alerts.length} active alert${d.alerts.length === 1 ? "" : "s"}` : "No active alerts";
       const c = d.current;
+      text("observation-label", "Station observation");
+      $("observation-label").className = "eyebrow";
       if (c) {
         const observed = Date.parse(c.observedAt);
         const stale = c.stale || !Number.isFinite(observed) || Date.now() - observed > 72e5;
+        if (stale) {
+          text("observation-label", "Older observation");
+          $("observation-label").className = "eyebrow warning";
+        }
         text(
           "observed",
           `${stale ? "Older observation \xB7 " : ""}${time(c.observedAt, { weekday: "short", hour: "numeric", minute: "2-digit" })} \xB7 Station ${c.station}, ${c.stationDistanceKm} km away`
@@ -743,12 +882,12 @@ SOFTWARE.
       }
       refreshTimer = setTimeout(() => {
         freshness();
-        if (!document.hidden && !weatherController) void load(lastQuery, { refresh: true });
+        if (!document2.hidden && !weatherController) void load(lastQuery, { refresh: true });
       }, delay);
     }
-    document.addEventListener("visibilitychange", () => {
+    document2.addEventListener("visibilitychange", () => {
       freshness();
-      if (!document.hidden && displayedReport && !weatherController && (reportExpired || Date.now() >= freshUntil))
+      if (!document2.hidden && displayedReport && !weatherController && (reportExpired || Date.now() >= freshUntil))
         void load(lastQuery, { refresh: true });
     });
     async function load(query, { refresh = false } = {}) {
@@ -763,7 +902,6 @@ SOFTWARE.
         controller.abort();
       }, REQUEST_TIMEOUT_MS);
       lastQuery = query;
-      developer(query);
       go.disabled = true;
       text(
         "status",
@@ -775,21 +913,22 @@ SOFTWARE.
         displayedReport = null;
         $("weather").hidden = true;
       }
-      $("empty").hidden = true;
       freshness();
       try {
+        const request = { ...query, units: units() };
         const {
           data,
           error,
           response: res
         } = await api.GET("/v1/weather", {
-          params: { query: { ...query, units: units() } },
+          params: { query: request },
           signal: controller.signal
         });
         if (controller !== weatherController) return;
         if (!res.ok || !data) {
           const first = error?.errors?.[0];
-          if (!refresh) choices(first?.choices || []);
+          if (!refresh && (!query.city || query.city === cityInput.value.trim()))
+            choices(first?.choices || [], true);
           failureMessage = first?.detail || failureMessage;
           throw new Error(failureMessage);
         }
@@ -807,6 +946,8 @@ SOFTWARE.
         freshUntil = Date.now() + Math.min(remaining, Math.max(0, REFRESH_MS - serverAge));
         freshness();
         text("status", "");
+        $("report-request").setAttribute("href", explorerPath("rest", "get_weather", request));
+        $("overview").setAttribute("data-compact", "");
         $("weather").hidden = false;
         scheduleRefresh(Math.max(1e4, Math.min(REFRESH_MS, freshUntil - Date.now())));
       } catch (e) {
@@ -907,7 +1048,7 @@ SOFTWARE.
       const sameLocation = from?.name === d.location.name && from.cityId === d.location.cityId && from.latitude === d.location.latitude && from.longitude === d.location.longitude;
       const previous = sameLocation ? alertViews : [];
       const openKeys = new Set(previous.filter((v) => v.details.open).map((v) => v.key));
-      const focusedKey = previous.find((v) => v.summary === document.activeElement)?.key;
+      const focusedKey = previous.find((v) => v.summary === document2.activeElement)?.key;
       const keys = alertKeys(d.alerts);
       alertViews = d.alerts.map((alert, index) => {
         const key = keys[index] ?? null;
@@ -960,7 +1101,7 @@ SOFTWARE.
         const startsAt = period?.startsAt ?? new Date(slot).toISOString();
         const cell = el("div", "hour", time(startsAt, { hour: "numeric" }));
         if (!period) {
-          cell.append(el("strong", null, "\u2014"), el("div", "rain", "Hour unavailable"));
+          cell.append(el("strong", null, "\u2014"), el("div", "precip", "Hour unavailable"));
           $("hours").append(cell);
           continue;
         }
@@ -972,20 +1113,21 @@ SOFTWARE.
           ),
           el(
             "div",
-            "rain",
-            period.precipitationProbabilityPercent === null ? "Rain chance unknown" : `${period.precipitationProbabilityPercent}% rain`
+            "precip",
+            period.precipitationProbabilityPercent === null ? "Precip. unknown" : `${period.precipitationProbabilityPercent}% precip.`
           )
         );
         cell.title = period.condition?.trim() || "Conditions unavailable";
+        if (slots.length === 1) cell.append(el("span", "note", cell.title));
         $("hours").append(cell);
       }
       const known = samples.flatMap(
         ({ period, ...sample }) => typeof period.temperature?.value === "number" ? [{ ...sample, value: period.temperature.value }] : []
       );
-      if (!known.length) return;
+      if (known.length < 2) return;
       const values = known.map((sample) => sample.value);
       const ns = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(ns, "svg");
+      const svg = document2.createElementNS(ns, "svg");
       svg.setAttribute("viewBox", "0 0 800 130");
       svg.setAttribute("role", "img");
       svg.setAttribute("aria-label", "Hourly temperature trend");
@@ -1009,33 +1151,100 @@ SOFTWARE.
       for (const segment of segments) {
         const [first, last] = [segment[0], segment.at(-1)];
         if (!first || !last || first === last) continue;
-        const area = document.createElementNS(ns, "path");
+        const area = document2.createElementNS(ns, "path");
         area.setAttribute(
           "d",
           `M${first.x} 130 L${segment.map(({ x, y }) => `${x} ${y}`).join(" L")} L${last.x} 130 Z`
         );
-        area.setAttribute("fill", "#e5f2f7");
+        area.setAttribute("fill", "var(--brand-soft)");
         svg.append(area);
-        const line = document.createElementNS(ns, "polyline");
+        const line = document2.createElementNS(ns, "polyline");
         line.setAttribute("points", segment.map(({ x, y }) => `${x},${y}`).join(" "));
         line.setAttribute("fill", "none");
-        line.setAttribute("stroke", "#076a93");
+        line.setAttribute("stroke", "var(--accent)");
         line.setAttribute("stroke-width", "2.5");
         svg.append(line);
       }
       for (const { x, y } of points) {
-        const dot = document.createElementNS(ns, "circle");
+        const dot = document2.createElementNS(ns, "circle");
         dot.setAttribute("cx", String(x));
         dot.setAttribute("cy", String(y));
         dot.setAttribute("r", "4");
-        dot.setAttribute("fill", "#076a93");
+        dot.setAttribute("fill", "var(--accent)");
         svg.append(dot);
       }
       $("chart").append(svg);
     }
-    developer(lastQuery);
+    updateExample();
+  }
+
+  // frontend/quickstart.ts
+  function mountQuickstart(doc, origin) {
+    function node(id) {
+      const element = doc.getElementById(id);
+      if (!element) throw new Error("Missing example element: " + id);
+      return element;
+    }
+    const tabs = Array.from(doc.querySelectorAll("#formats [role=tab]"));
+    const list = node("operations");
+    const panel = node("example-panel");
+    const example = node("example");
+    const explorer = node("open-explorer");
+    const json = node("jsonLink");
+    let selected = 0;
+    let format = 0;
+    let place;
+    const buttons = operations.map((op, index) => {
+      const button = doc.createElement("button");
+      const label = doc.createElement("strong");
+      label.textContent = op.label;
+      const path = doc.createElement("code");
+      path.textContent = op.path;
+      button.append(label, path);
+      button.addEventListener("click", () => {
+        selected = index;
+        update();
+      });
+      list.append(button);
+      return button;
+    });
+    function update() {
+      const op = operations[selected];
+      const tab = tabs[format];
+      if (!op || !tab) return;
+      tabs.forEach((button, index) => {
+        button.tabIndex = index === format ? 0 : -1;
+        button.setAttribute("aria-selected", String(index === format));
+      });
+      panel.setAttribute("aria-labelledby", tab.id);
+      buttons.forEach(
+        (button, index) => button.setAttribute("aria-pressed", String(index === selected))
+      );
+      const { city, cityId, units } = place;
+      const args = op.tool === "search_cities" ? { query: city } : cityId !== void 0 ? { cityId, units } : { city, units };
+      const path = restPath(op, args);
+      const mode = tab.dataset.format;
+      const code = mode === "mcp" ? JSON.stringify(toolCall(1, op.tool, args), null, 2) : mode === "cli" ? cli(op, args) : curl(origin, op, args);
+      const hasCity = Boolean(city);
+      showCode(example, hasCity ? code : "Enter a city above to build a request.");
+      node("example-copy").toggleAttribute("disabled", !hasCity);
+      json.hidden = !hasCity;
+      explorer.hidden = !hasCity;
+      json.setAttribute("href", path);
+      explorer.setAttribute("href", explorerPath(mode === "mcp" ? "mcp" : "rest", op.tool, args));
+      node("example-description").textContent = mode === "cli" ? "Run with the weather-bridge binary on your PATH." : op.description;
+    }
+    bindTabs(tabs, (index) => {
+      format = index;
+      update();
+    });
+    enableCopy(doc);
+    return (current) => {
+      place = current;
+      update();
+    };
   }
 
   // web/weather.ts
-  mountWeatherPage(globalThis);
+  mountWeatherPage(globalThis, mountQuickstart(document, location.origin));
 })();

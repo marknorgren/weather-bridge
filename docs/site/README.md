@@ -25,7 +25,7 @@ Set the matching docs base URL on the API server so `/developer` links to the fo
 cargo run --locked -- serve --docs-url https://OWNER.github.io/REPOSITORY/
 ```
 
-The build adds this server to its copy of the OpenAPI document; the runtime file is unchanged. Only allowlisted docs files and the Scalar license go into `target/docs-site`. Deployment state, Terraform files and credentials are never copied.
+The build adds this server to its copy of the OpenAPI document. The runtime file is unchanged. The site includes only the allowlisted guides, shared [mark](../../web/mark.svg), reference assets and architecture page. Deployment state, Terraform files and credentials are never copied.
 
 ## Rendering regression tests
 
@@ -33,7 +33,8 @@ The Pages workflow runs `scripts/test-docs.cjs` before uploading or publishing.
 It opens the built REST reference in Chromium and WebKit at desktop and narrow
 widths, checks Scalar heading and table sizes and grid/section spacing, sends a
 request to a deterministic JSON fixture, and checks that the response has usable
-rendering space. It also checks that the MCP guide retains its authored styles.
+rendering space. It checks the paired operation links, the 320-pixel guide layout,
+clipboard success and fallback, the retry examples and the MCP guide styles.
 No live NWS or API requests are needed.
 
 Run locally (Node.js 22 or newer):

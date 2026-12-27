@@ -198,12 +198,20 @@ class Smoke:
             ("/developer", "REST reference"),
             ("/assets/weather.js", "/v1/weather"),
             ("/assets/developer.js", "tools/call"),
+            ("/assets/developer.js", "./requests.js"),
+            ("/assets/requests.js", "tools/call"),
+            ("/assets/bridge.css", ".quickstart"),
+            ("/assets/mark.svg", "<svg"),
         ]
         for path, marker in pages:
             with urllib.request.urlopen(self.args.url + path, timeout=5) as response:
                 assert response.status == 200 and marker in response.read().decode(), path
                 if path.endswith(".js"):
                     assert "javascript" in response.headers["Content-Type"]
+                if path.endswith(".css"):
+                    assert response.headers.get_content_type() == "text/css", path
+                if path.endswith(".svg"):
+                    assert response.headers.get_content_type() == "image/svg+xml", path
         for path in ["/docs/rest", "/assets/reference.js", "/assets/scalar-1.72.1.js"]:
             try:
                 urllib.request.urlopen(self.args.url + path, timeout=5)

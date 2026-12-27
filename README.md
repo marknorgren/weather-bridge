@@ -1,16 +1,29 @@
 # Weather Bridge
 
-US weather by city name or coordinates, served as a web page, REST API, CLI and MCP server.
+A [Marked Systems](https://markedsystems.com/) project for people and agents who need US weather. Look up a city on the web, inspect the request that produced the report, then try the same inputs through REST or MCP.
 
-- Data comes from the public National Weather Service (NWS) API and a bundled GeoNames city index.
-- One Rust service powers every interface, so they all return the same answers.
-- No API key, database or paid service is needed. Node and pnpm are needed only for frontend development and contributor checks.
+[Weather](https://bridge.wx.mrkd.co/) · [API explorer](https://bridge.wx.mrkd.co/developer) · [Developer guide](https://marknorgren.github.io/weather-bridge/) · [OpenAPI 3.1](openapi.json)
 
-Try it: [weather page](https://bridge.wx.mrkd.co/), [developer page](https://bridge.wx.mrkd.co/developer), and [API docs](https://marknorgren.github.io/weather-bridge/).
+![Weather Bridge with San Francisco selected and the matching get_weather MCP request in the developer quickstart](docs/weather-bridge.png)
+
+One Rust service combines the National Weather Service (NWS) API with a bundled GeoNames city index. It runs without an API key, database or paid service. Node and pnpm are needed only for frontend development and contributor checks.
+
+| What you need | REST | MCP tool | CLI |
+| --- | --- | --- | --- |
+| A city ID from a name or prefix | `GET /v1/cities?q=Sea` | `search_cities` | `cities` |
+| A station observation, forecast and alerts | `GET /v1/weather` | `get_weather` | `weather` |
+| Up to 24 hourly periods | `GET /v1/forecast/hourly` | `get_hourly_forecast` | `hourly` |
+| An independent check for alerts | `GET /v1/alerts` | `get_active_alerts` | `alerts` |
+
+### Try a name that needs a decision
+
+1. In the explorer, choose **Weather report**, set units to Metric and select **Try Springfield**. Run the request.
+2. REST returns HTTP 409. MCP sets `isError` to true. Both return `AMBIGUOUS_CITY` and `errors[0].choices`. An agent can show the choices and ask which place the user means.
+3. Choose a city. Check that the new request uses its numeric `cityId` and keeps `units=metric`. Switch interfaces to compare the cURL command with the JSON-RPC message. Run when ready.
 
 ## Run it
 
-Requires Git and Rust 1.90 or later; `rust-toolchain.toml` pins the version CI uses.
+Requires Git and Rust 1.90 or later. `rust-toolchain.toml` pins the version CI uses.
 
 ```sh
 git clone https://github.com/marknorgren/weather-bridge.git
@@ -18,7 +31,7 @@ cd weather-bridge
 cargo run --locked -- serve
 ```
 
-Open http://127.0.0.1:8790. Search for a city, pick a match, and switch between °F/mph and °C/km/h. The page shows station observations, the NWS plain-language outlook, hourly forecasts and active alerts. It loads nothing from other sites.
+Open http://127.0.0.1:8790. Search for a city, pick a match, and switch between °F/mph and °C/km/h. **See request** opens the report's inputs in the explorer. The **Developer quickstart** builds cURL, MCP and CLI examples as you edit the search. The page loads no assets from other sites.
 
 To inspect synthetic failure states offline without calling NWS:
 
@@ -54,8 +67,8 @@ Run `cargo build --locked`, then configure an MCP client for stdio:
 }
 ```
 
-The HTTP server exposes Streamable HTTP at `/mcp` and a tool explorer at `/developer#mcp`.
-Logs go to stderr; MCP stdio stdout carries protocol messages only.
+The HTTP server exposes Streamable HTTP at `/mcp`. Open `/developer#mcp` to copy the endpoint or a client configuration, discover the tools and inspect a full JSON-RPC exchange. Use `/developer#rest` to explore the matching OpenAPI operations.
+Logs go to stderr. MCP stdio stdout carries protocol messages only.
 
 Read the [interface and runtime reference](docs/reference.md) for commands, exit codes, schemas, configuration, caching, coverage, and limits.
 The generated [OpenAPI contract](openapi.json) is also served at `/openapi.json`.
@@ -80,8 +93,7 @@ The generated [OpenAPI contract](openapi.json) is also served at `/openapi.json`
 - [Static docs site](docs/site/README.md): preview and publish the REST reference and MCP guide.
 - [AWS deployment and usage guard](infra/aws/README.md): verified release artifacts, deployment, shutdown, and recovery.
 
-The server's `/developer` page links to the REST reference and discovers MCP tools live.
-Scalar 1.72.1 renders the separate Pages REST reference; the Rust binary does not include it.
+Scalar 1.72.1 renders the separate Pages REST reference. The Rust binary does not include it.
 See its [license and integrity notice](web/vendor/README.md).
 
 Public hosting requires TLS, a contact User-Agent, trusted MCP hosts and origins, gateway rate limits, and resource-limit review.

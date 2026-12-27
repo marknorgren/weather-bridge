@@ -51,6 +51,12 @@ curl 'http://127.0.0.1:8790/v1/alerts?city=Seattle%2C%20WA'
 
 The full contract is [openapi.json](../openapi.json), also served at `/openapi.json`.
 
+### Compare requests
+
+The API explorer reads the local OpenAPI document at `/developer#rest` and discovers the server's tools at `/developer#mcp`. Switch tabs to keep form inputs, including units and the selected city ID. The JSON editor overrides the form for one MCP tool. Returning to the form restores its values.
+
+The weather page links to prepared requests, for example `/developer#mcp?tool=get_weather&cityId=5809844&units=metric`. Opening the link fills the form. The explorer waits for **Run tool** or **Run request** before sending the weather lookup. Its response is a snapshot. Run again to refresh it.
+
 The contract is generated from Rust routes and wire types with Aide; do not edit it directly. Run `just generate` after API or weather-page changes to update the contract, TypeScript client types and browser bundle. [ADR-0003](../adrs/adr-0003-generate-openapi-from-rust.md) records contract ownership, and [ADR-0004](../adrs/adr-0004-typed-weather-browser-client.md) records the typed browser client.
 
 ### Locations
@@ -116,11 +122,15 @@ In stdio mode, logs go to stderr and stdout carries only MCP messages. After suc
 | --- | --- |
 | `search_cities` | Matching cities by name or prefix, with IDs, states and coordinates |
 | `get_weather` | Observation, summary, forecast, alerts, sources and warnings |
-| `get_hourly_forecast` | Next 24 hours with source details |
+| `get_hourly_forecast` | Up to 24 usable hourly periods with source details |
 | `get_active_alerts` | NWS alerts and whether the check succeeded |
+
+Both transports identify the server as `weather-bridge` in `initialize`. The version comes from the application package. In the explorer, open **Server identity and instructions** after MCP discovery to inspect this result.
 
 Weather tools take `city`, `cityId`, or `lat`/`lon`, plus optional `units` (`us` or `metric`). `search_cities` takes `query`.
 
+- Call `tools/list` for input examples in each tool's `inputSchema.examples`. Each example is a complete arguments object. Pass one at a time to `tools/call`.
+- Read `result.structuredContent` and check `result.isError`. For `AMBIGUOUS_CITY`, show `errors[0].choices` and use the chosen `id` as `cityId` in place of `city`. Preserve the requested units. Check `data.warnings` and `data.alertsStatus` even after a successful call.
 - Ambiguous cities and source failures return tool errors with details the agent can act on.
 - Each tool publishes an `outputSchema`: the `{ "data", "meta" }` envelope on success, or `{ "errors" }` when `isError` is true. Results include matching structured content.
 - All tools are marked read-only.
