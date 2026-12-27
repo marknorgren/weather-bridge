@@ -57,7 +57,7 @@ The fixture serves http://127.0.0.1:8790, labels every response as synthetic off
 For each handwritten source change, the watcher runs these steps in order:
 
 1. Export `openapi.json` from the Rust route and wire types.
-2. Generate `frontend/schema.d.ts` and bundle `web/weather.js`.
+2. Generate `frontend/schema.d.ts` and bundle `web/weather.js` and `web/ask.js`.
 3. Build the `dev-fixture` example.
 4. Stop the previous fixture process group and start the newly built binary.
 

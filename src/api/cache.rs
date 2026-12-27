@@ -79,6 +79,10 @@ mod tests {
         let app = test_app();
         for (path, status, cache) in [
             ("/", 200, "public, max-age=300"),
+            ("/ask", 200, "public, max-age=300"),
+            ("/assets/ask.js", 200, "public, max-age=300"),
+            ("/assets/ask.css", 200, "public, max-age=300"),
+            ("/assets/mcp.js", 200, "public, max-age=300"),
             ("/developer", 200, "public, max-age=300"),
             ("/assets/weather.js", 200, "public, max-age=300"),
             ("/assets/bridge.css", 200, "public, max-age=300"),

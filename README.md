@@ -1,10 +1,16 @@
 # Weather Bridge
 
-A [Marked Systems](https://markedsystems.com/) project for people and agents who need US weather. Look up a city on the web, inspect the request that produced the report, then try the same inputs through REST or MCP.
+[Marked Systems](https://markedsystems.com/) built Weather Bridge to show how people and agents can use the same weather data. Ask a question in plain English and compare the answer, the MCP tool calls and the equivalent REST requests side by side.
 
 [Weather](https://bridge.wx.mrkd.co/) · [API explorer](https://bridge.wx.mrkd.co/developer) · [Developer guide](https://marknorgren.github.io/weather-bridge/) · [OpenAPI 3.1](openapi.json)
 
-![Weather Bridge with San Francisco selected and the matching get_weather MCP request in the developer quickstart](docs/weather-bridge.png)
+> Will it rain in Seattle, WA in the next 6 hours? Any alerts?
+
+![Ask Weather Bridge shows an hourly forecast and alert check alongside get_hourly_forecast, get_active_alerts and their matching GET requests](docs/ask.png)
+
+*The screenshot uses synthetic weather. [Run the app](#run-it) and open `/ask` to try it with National Weather Service data.*
+
+The browser turns that question into two calls. `get_hourly_forecast` supplies the periods that overlap the next six hours. `get_active_alerts` checks warnings independently. Expand **JSON-RPC** to see the messages, or choose **Run GET** to compare the REST result. If the alert check fails, the forecast stays visible and the answer explains what’s missing.
 
 One Rust service combines the National Weather Service (NWS) API with a bundled GeoNames city index. It runs without an API key, database or paid service. Node and pnpm are needed only for frontend development and contributor checks.
 
@@ -32,6 +38,15 @@ cargo run --locked -- serve
 ```
 
 Open http://127.0.0.1:8790. Search for a city, pick a match, and switch between °F/mph and °C/km/h. **See request** opens the report's inputs in the explorer. The **Developer quickstart** builds cURL, MCP and CLI examples as you edit the search. The page loads no assets from other sites.
+
+Choose **Ask** or open http://127.0.0.1:8790/ask. Questions about one U.S. city are interpreted in the browser with a small set of rules. The server receives the city or city ID and the units. Try **Which Springfield?** and choose a state to see both the ambiguous request and the retry. See the [question guide](docs/reference.md#ask-a-weather-question) for examples and limits.
+
+<details>
+<summary>See the developer quickstart on the weather page</summary>
+
+![Weather Bridge with San Francisco selected and the matching get_weather MCP request in the developer quickstart](docs/weather-bridge.png)
+
+</details>
 
 To inspect synthetic failure states offline without calling NWS:
 

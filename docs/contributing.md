@@ -66,9 +66,11 @@ The hourly forecast is the smallest complete example of the shared-service desig
 
 This separation is intentional: a daily forecast outage cannot break the focused hourly operation, and an hourly outage in the full report remains an explicit partial result.
 
-The [quickstart](../frontend/quickstart.ts) and [explorer](../web/developer.js) share the request builders in [frontend/requests.js](../frontend/requests.js). The weather page bundles them. The explorer imports them from `/assets/requests.js` and gets schemas from OpenAPI and MCP discovery. Keep the operation mapping, [request tests](../frontend/requests.test.mjs) and [browser flows](../e2e/browser.spec.mjs) in sync. The [contract tests](../tests/contract.rs) send each discovered MCP example through both interfaces.
+The [quickstart](../frontend/quickstart.ts), [explorer](../web/developer.js) and [Ask page](../frontend/ask.ts) share the request builders in [frontend/requests.js](../frontend/requests.js). The two weather pages bundle them. The explorer imports them from `/assets/requests.js` and gets schemas from OpenAPI and MCP discovery. Keep the operation mapping, [request tests](../frontend/requests.test.mjs) and [browser flows](../e2e/browser.spec.mjs) in sync. The [contract tests](../tests/contract.rs) send each discovered MCP example through both interfaces.
 
-The [README screenshot](weather-bridge.png) comes from the Chromium desktop quickstart test. To update it after a redesign, run `just check-browser`, review the `quickstart.png` attachment under `target/browser-test/results/` and copy it to `docs/weather-bridge.png`. The MCP tab shows a request without exposing a local server address.
+The [question planner](../frontend/question.ts) recognizes a city, units and a forecast window in the browser. [MCP discovery](../frontend/mcp.js) is shared with the explorer. [Answer formatting](../frontend/answer.ts) reads structured results in local city time. The [Ask browser tests](../e2e/ask.spec.mjs) compare actual outgoing requests with the paired examples on screen.
+
+The [Ask screenshot](ask.png) and [weather screenshot](weather-bridge.png) come from Chromium desktop tests using synthetic data. Run `just check-browser`, review the `ask.png` and `quickstart.png` attachments under `target/browser-test/results/`, and copy them to `docs/ask.png` and `docs/weather-bridge.png` respectively. Keep local server addresses out of both screenshots.
 
 ## Extend a response field
 
@@ -79,7 +81,7 @@ For a hypothetical new forecast field, carry one meaning through the system inst
 3. **Add the domain field.** Put the wire-facing field on the applicable type in [src/model.rs](../src/model.rs), with Serde and Schemars naming and documentation. Decide explicitly whether absence is `null`, omission, an empty collection, a warning, or an error; keep observation values separate from forecasts.
 4. **Assemble it in the service.** Populate the field in [src/weather.rs](../src/weather.rs). If it comes from an optional source, preserve the other sources and update completeness, warnings, and cache lifetime rather than failing unrelated output.
 5. **Review every interface.** REST and MCP JSON inherit the shared type. Add useful human-readable output in [src/cli/render.rs](../src/cli/render.rs) and browser presentation in [frontend/weather-page.ts](../frontend/weather-page.ts) when the field belongs there. Keep MCP descriptions actionable and stdout protocol-only in stdio mode.
-6. **Regenerate contracts.** Run `just generate`. [examples/export-openapi.rs](../examples/export-openapi.rs) produces [openapi.json](../openapi.json); the frontend build derives [frontend/schema.d.ts](../frontend/schema.d.ts) and [web/weather.js](../web/weather.js). Do not edit generated files by hand.
+6. **Regenerate contracts.** Run `just generate`. [examples/export-openapi.rs](../examples/export-openapi.rs) produces [openapi.json](../openapi.json); the frontend build derives [frontend/schema.d.ts](../frontend/schema.d.ts), [web/weather.js](../web/weather.js) and [web/ask.js](../web/ask.js). Do not edit generated files by hand.
 7. **Test behavior and parity.** Add normalization/service fixtures in [tests/weather.rs](../tests/weather.rs), REST and MCP schema coverage in [tests/contract.rs](../tests/contract.rs), and text or exit-code coverage in [tests/cli.rs](../tests/cli.rs). Contract schemas reject unexpected properties, so a field that reaches runtime but not the generated schema fails visibly.
 
 ## Verification
@@ -130,11 +132,11 @@ queries to pass a change.
 The weather page entry point is `web/weather.ts`; `frontend/weather-page.ts`
 owns its initializer. Tests import the initializer with a controlled DOM,
 fetcher, and clock. `just generate` exports the Rust OpenAPI contract, derives
-`frontend/schema.d.ts`, and bundles `web/weather.js`.
+`frontend/schema.d.ts`, and bundles `web/weather.js` and `web/ask.js`.
 Generation is offline once dependencies are installed. Do not edit these generated files directly.
 
 Frontend checks cover type-aware Oxlint with warnings denied, Oxfmt formatting, artifact freshness, TypeScript, and behavior tests.
-Generated declarations, the browser bundle, and vendor assets are excluded from source linting and formatting.
+Generated declarations, the browser bundles, and vendor assets are excluded from source linting and formatting.
 [ADR-0005](../adrs/adr-0005-frontend-oxc-quality-checks.md) records the frontend check policy.
 
 Install the dependency-policy checker with `cargo install cargo-deny --locked` before running `just audit`.

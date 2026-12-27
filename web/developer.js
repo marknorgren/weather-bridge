@@ -8,6 +8,8 @@ import {
     toolCall,
 } from './requests.js';
 
+import { discover, post, readJson } from './mcp.js';
+
 const $ = (id) => document.getElementById(id);
 const text = (id, value) => {
     $(id).textContent = value;
@@ -19,56 +21,14 @@ function element(tag, content) {
     return node;
 }
 
-const protocol = '2025-11-25';
 let nextId = 0;
-async function post(message, signal) {
-    const response = await fetch('/mcp', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json, text/event-stream',
-            'MCP-Protocol-Version': protocol,
-        },
-        body: JSON.stringify(message),
-        signal,
-    });
-    if (!response.ok) throw Error(`MCP returned HTTP ${response.status}. Retry shortly.`);
-    if (!('id' in message)) return;
-    const body = await readJson(response);
-    if (body?.id !== message.id) throw Error('MCP returned a mismatched request ID.');
-    if (body.error) throw Error(body.error.message || 'MCP request failed.');
-    if (!body.result) throw Error('MCP returned no result.');
-    return { response, body };
-}
-async function readJson(response) {
-    try {
-        return await response.json();
-    } catch (error) {
-        if (error.name === 'TimeoutError' || error.name === 'AbortError') throw error;
-        throw Error(`HTTP ${response.status} returned unreadable JSON. Retry shortly.`);
-    }
-}
-
 async function discoverTools() {
-    const signal = AbortSignal.timeout(15000);
-    const init = await post(
-        {
-            jsonrpc: '2.0',
-            id: ++nextId,
-            method: 'initialize',
-            params: {
-                protocolVersion: protocol,
-                capabilities: {},
-                clientInfo: { name: 'weather-bridge-explorer', version: '0.1.0' },
-            },
-        },
-        signal,
+    const { server, tools } = await discover(
+        () => ++nextId,
+        'weather-bridge-explorer',
+        AbortSignal.timeout(15000),
     );
-    await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, signal);
-    const { body } = await post({ jsonrpc: '2.0', id: ++nextId, method: 'tools/list' }, signal);
-    const tools = body.result.tools;
-    if (!Array.isArray(tools) || !tools.length) throw Error('No MCP tools were returned.');
-    text('initialization-result', pretty(init.body.result));
+    text('initialization-result', pretty(server));
     $('initialization').hidden = false;
     // Keep the same operation in the same position when switching interfaces.
     const order = (item) => (item.op ? operations.indexOf(item.op) : operations.length);

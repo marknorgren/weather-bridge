@@ -13,7 +13,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATED = {"openapi.json", "frontend/schema.d.ts", "web/weather.js"}
+GENERATED = {"openapi.json", "frontend/schema.d.ts", "web/weather.js", "web/ask.js"}
 ROOT_INPUTS = {
     "build.rs",
     "tsconfig.json",

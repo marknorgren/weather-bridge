@@ -32,6 +32,8 @@ class DevelopmentLoopTests(unittest.TestCase):
                 "openapi.json",
                 "frontend/schema.d.ts",
                 "web/weather.js",
+                "web/ask.js",
+                "frontend/ask.ts",
                 "target/debug/example",
                 "node_modules/tool/index.js",
             ):
@@ -54,6 +56,8 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertNotIn("openapi.json", snapshot)
         self.assertNotIn("frontend/schema.d.ts", snapshot)
         self.assertNotIn("web/weather.js", snapshot)
+        self.assertNotIn("web/ask.js", snapshot)
+        self.assertIn("frontend/ask.ts", snapshot)
         self.assertFalse(any(path.startswith("target/") for path in snapshot))
         self.assertFalse(any(path.startswith("node_modules/") for path in snapshot))
 

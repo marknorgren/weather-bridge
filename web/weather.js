@@ -634,23 +634,25 @@ SOFTWARE.
     const view = doc.defaultView;
     if (!view) return;
     let timer = 0;
-    for (const button of doc.querySelectorAll("button[data-copy]")) {
-      button.addEventListener("click", async () => {
-        const target = doc.getElementById(button.getAttribute("data-copy") ?? "");
-        if (!target?.textContent) return;
-        view.clearTimeout(timer);
-        try {
-          await view.navigator.clipboard.writeText(target.textContent);
-          feedback.textContent = "Copied to clipboard";
-        } catch {
-          view.getSelection()?.selectAllChildren(target);
-          feedback.textContent = "Clipboard unavailable. Copy the selected text manually.";
-        }
-        timer = view.setTimeout(() => {
-          feedback.textContent = "";
-        }, 3e3);
-      });
-    }
+    doc.addEventListener("click", async (event) => {
+      const button = event.target instanceof view.Element ? event.target.closest("button[data-copy]") : null;
+      if (!button) return;
+      const target = doc.getElementById(button.getAttribute("data-copy") ?? "");
+      if (!target?.textContent) return;
+      view.clearTimeout(timer);
+      try {
+        await view.navigator.clipboard.writeText(target.textContent);
+        feedback.textContent = "Copied to clipboard";
+      } catch {
+        const details = target.closest("details");
+        if (details) details.open = true;
+        view.getSelection()?.selectAllChildren(target);
+        feedback.textContent = "Clipboard unavailable. Copy the selected text manually.";
+      }
+      timer = view.setTimeout(() => {
+        feedback.textContent = "";
+      }, 3e3);
+    });
   }
   function bindTabs(tabs, onSelect) {
     for (const [index, tab] of tabs.entries()) {

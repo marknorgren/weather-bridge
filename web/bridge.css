@@ -195,6 +195,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .examples { display: flex; gap: .4rem 1rem; align-items: center; flex-wrap: wrap; margin-top: .8rem; color: var(--muted); font-size: .87rem; }
 .examples button { color: var(--accent); font-weight: 500; min-height: 2rem; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: .26em; }
 .examples button:hover { text-decoration-color: currentColor; }
+.ask-link { display: inline-flex; align-items: center; gap: .55rem; font-size: .94rem; padding-block: .4rem; margin-top: .72rem; text-decoration: none; font-weight: 590; }
+.ask-link:hover { text-decoration: underline; }
 #status { margin-top: .6rem; }
 .suggestions {
     position: absolute;
@@ -404,6 +406,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 }
 @media (max-width: 23rem) {
     .mast nav a { font-size: .78rem; }
+    .mast nav a .icon { display:none; }
     .examples { gap: .4rem .5rem; }
     .console-head [role=tab] .icon { display: none; }
     #search { flex-wrap: wrap; }

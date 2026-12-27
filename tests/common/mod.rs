@@ -420,7 +420,7 @@ async fn mark_fixture_response(
 ) -> Response {
     // The outer marker layer needs plain HTML in order to insert the visible banner.
     // Compression remains available for assets and API responses.
-    if matches!(request.uri().path(), "/" | "/developer") {
+    if matches!(request.uri().path(), "/" | "/developer" | "/ask") {
         request.headers_mut().remove(header::ACCEPT_ENCODING);
     }
     let response = next.run(request).await;

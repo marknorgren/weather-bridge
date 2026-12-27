@@ -43,6 +43,7 @@ const server = http.createServer(async (req, res) => {
           await page.setViewportSize({ width: 320, height: 800 });
           await page.goto(`${origin}/index.html`);
           assert.equal(await page.locator('.brand img').evaluate(img => img.complete && img.naturalWidth > 0), true);
+          assert.equal(await page.getByRole('link', { name: /Ask a weather question/ }).getAttribute('href'), `${api}/ask`);
           const pairs = await page.locator('#operations a').evaluateAll(links =>
             links.map(link => {
               const url = new URL(link.href);

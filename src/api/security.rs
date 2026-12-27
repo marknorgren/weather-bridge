@@ -117,6 +117,7 @@ mod tests {
         };
         for (path, frame_ancestors, frame_option) in [
             ("/", "frame-ancestors 'none'", "DENY"),
+            ("/ask", "frame-ancestors 'none'", "DENY"),
             ("/developer", "frame-ancestors 'none'", "DENY"),
         ] {
             let response = send(&app, get(path)).await;

@@ -194,6 +194,14 @@ class Smoke:
         assert self.request("/healthz")[1]["status"] == "ok"
         pages = [
             ("/", "/assets/weather.js"),
+            ("/", "/ask"),
+            ("/ask", "/assets/ask.js"),
+            ("/ask", "Human answer"),
+            ("/assets/ask.js", "tools/call"),
+            ("/assets/ask.css", ".comparison"),
+            ("/assets/mcp.js", "tools/list"),
+            ("/developer", "/assets/developer.js"),
+            ("/assets/developer.js", "./mcp.js"),
             ("/developer", "MCP tools"),
             ("/developer", "REST reference"),
             ("/assets/weather.js", "/v1/weather"),
@@ -219,7 +227,7 @@ class Smoke:
             except urllib.error.HTTPError as error:
                 assert error.code == 404, path
 
-        for path in ["/", "/developer"]:
+        for path in ["/", "/ask", "/developer"]:
             headers, page = self.raw(path)
             self.baseline(headers, path)
             csp = headers["Content-Security-Policy"]

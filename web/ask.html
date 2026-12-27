@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Ask Weather Bridge · Marked Systems</title>
+    <meta name="description" content="Ask about U.S. weather in plain English and see each MCP tool call beside its matching REST request.">
+    <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+    <link rel="stylesheet" href="/assets/bridge.css">
+    <link rel="stylesheet" href="/assets/ask.css">
+</head>
+<body>
+<a class="skip" href="#question">Skip to your question</a>
+<header class="masthead">
+    <div class="wrap mast">
+        <a class="brand" href="https://markedsystems.com/">
+            <img src="/assets/mark.svg" width="38" height="38" alt="">
+            Marked Systems
+        </a>
+        <nav aria-label="Main">
+            <a href="/">Weather</a>
+            <a href="/ask" aria-current="page">Ask</a>
+            <a href="/developer#rest">REST API</a>
+            <a href="/developer#mcp">MCP tools</a>
+            <a href="/openapi.json" class="contract">OpenAPI <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </nav>
+    </div>
+</header>
+<main>
+    <section class="ask-hero" aria-labelledby="ask-title">
+        <!-- Decorative coastal weather. Only the answer below contains readings. -->
+        <svg class="coast" aria-hidden="true" viewBox="0 0 620 316" preserveAspectRatio="xMaxYMax meet">
+            <defs>
+                <linearGradient id="horizon" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset=".86" stop-color="var(--haze)"/></linearGradient>
+                <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffcd67"/><stop offset="1" stop-color="#ff9151"/></linearGradient>
+                <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#98bba8"/><stop offset="1" stop-color="#478c85"/></linearGradient>
+                <g id="pine"><path fill="currentColor" d="M-1 0v-8l-9 1 6-10-4 1 5-11-3 1 6-18 6 18-3-1 5 11-4-1 6 10-9-1v8z"/></g>
+                <g id="pines"><use href="#pine" transform="translate(0 3) scale(.7)"/><use href="#pine" x="11"/><use href="#pine" transform="translate(23 -5) scale(.78)"/><use href="#pine" transform="translate(37 -10) scale(1.2)"/><use href="#pine" transform="translate(46 -9) scale(.65)"/></g>
+            </defs>
+            <path fill="url(#horizon)" d="M0 0H620V316H0z"/>
+            <circle cx="391" cy="131" r="83" fill="#fad786" opacity=".26"/>
+            <circle cx="391" cy="131" r="67" fill="url(#sun)"/>
+            <path fill="var(--cloud)" d="M227 137c15-7 30-8 45-6 8-11 21-14 34-12 16-22 55-20 67 6 12-1 23 2 27 8l39 4zm204-50c15-9 22-8 36-8 13-16 28-18 46-14 14-28 56-36 76-3q18-1 31 8v17z"/>
+            <g stroke="var(--bird)" stroke-width="1.7" fill="none" stroke-linecap="round">
+                <path d="M283 63q8-3 15 5 5-12 15-12m-66 34q6-4 13 1 3-10 12-12m45 17q5-4 10 0 2-7 8-7"/>
+            </g>
+            <path fill="#89ada2" d="m0 183 80-24 63 17 48-13 66 18 67-26 52 15 71-24 22 5 54-27 39 17 58-13v127H0Z"/>
+            <path fill="#52877e" d="m0 192 74-18 75 21 110-17 73 14 32-9 56 7 48-23 28 6 52-25 38 1 34-14v91H0Z"/>
+            <path fill="url(#sea)" d="M0 204H620V316H0z"/>
+            <path fill="#f7dda2" opacity=".86" d="M301 204h143l-51 5 18 4h-42l-14 6 83 3-29 3-85-1 25-6-31-3 44-6zm12 34 70-2-6 4-60 2zm-6 17 91-4-27 5zm46 10 25-2 48 3-69 2z"/>
+            <path fill="#326d65" d="m376 205 48-15 60-11 19 3 30-7 58-15 29-2v60l-93-1-19-6-73-1z"/>
+            <g transform="translate(489 184) scale(.54)" color="#326d65"><use href="#pines"/><use href="#pines" x="60" y="-9"/><use href="#pines" x="120" y="-22"/><use href="#pines" x="170" y="-30"/></g>
+            <g transform="translate(475 132)">
+                <path fill="#fff3d2" d="M-8 48-5 4H5l8 44z"/><path fill="#e86643" d="m-6 17 13-2 2 12-16 2zM-9 2l9-8 9 8z"/>
+                <path fill="#173e3a" d="M-7 3h14v8H-7zM-9 10H9v2H-9zM-2 48v-8h5v8z"/><path fill="#ffca62" d="M-4 4h8v6h-8z"/>
+                <path fill="#d5553c" d="m8 34 11-9 12 9z"/><path fill="#ffe7b9" d="M12 34h16v14H12z"/>
+            </g>
+            <path fill="#1e524c" d="m620 197-32 15-18-1-38 21-20-1-57 17 40 6 125-3z"/>
+            <g color="#1e524c"><use href="#pines" x="524" y="232"/><use href="#pines" x="572" y="216"/></g>
+            <path stroke="#ffe7a7" fill="none" opacity=".77" d="M245 233h44m-26 11h54m84-13h38m-21 7h38m-166 38h77m100-14h33m-103 28h40"/>
+            <path fill="#153831" d="M620 225q-46 28-82 32l-45 27-34 4-62 28h223z"/>
+            <g color="#153831"><use href="#pines" x="507" y="287"/><use href="#pines" transform="translate(550 265) scale(1.65)"/></g>
+        </svg>
+        <div class="wrap">
+            <h1 id="ask-title">Ask Weather <em>Bridge</em></h1>
+            <p class="lead" id="ask-intro">Ask about one U.S. city. See the answer and the requests behind it.</p>
+            <form id="ask-form">
+                <label for="question" class="sr-only">Weather question</label>
+                <svg class="icon prompt-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4zM7 9h10M7 12.5h6"/></svg>
+                <textarea id="question" rows="1" maxlength="240" aria-describedby="ask-intro" required autocomplete="off" enterkeyhint="go" placeholder="What’s the weather in Salt Lake City, UT?">Will it rain in Seattle, WA in the next 6 hours? Any alerts?</textarea>
+                <div class="ask-actions">
+                    <select id="ask-units" aria-label="Default units">
+                        <option value="us" aria-label="Fahrenheit and miles per hour">°F</option>
+                        <option value="metric" aria-label="Celsius and kilometers per hour">°C</option>
+                    </select>
+                    <button class="primary" id="ask-button">Ask <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+                    <button type="button" class="primary" id="cancel" hidden>Cancel</button>
+                </div>
+            </form>
+            <div class="examples ask-examples" role="group" aria-label="Try a question">
+                <span>Try</span>
+                <button id="rain" value="Will it rain in Seattle, WA in the next 6 hours? Any alerts?">Rain &amp; alerts</button>
+                <button id="now" value="What’s it like in San Francisco, CA right now?">Right now</button>
+                <button id="tomorrow" value="How warm will it be in Austin, TX tomorrow?">Tomorrow</button>
+                <button id="springfield" value="What’s the temperature in Springfield?">Which Springfield?</button>
+            </div>
+            <noscript>Enable JavaScript to ask a question and see the matching requests.</noscript>
+        </div>
+    </section>
+    <div class="wrap ask-workspace">
+        <div class="ask-state">
+            <span id="ask-status" role="status" aria-atomic="true"></span>
+            <button id="clear" type="button">Clear</button>
+        </div>
+        <nav class="answer-jump" aria-label="Jump to a result" hidden>
+            <button type="button" data-panel="#answer">Answer</button>
+            <button type="button" data-panel=".mcp-card">MCP calls</button>
+            <button type="button" data-panel=".rest-card">REST requests</button>
+        </nav>
+        <div class="comparison" id="comparison">
+            <section class="answer-pane" aria-labelledby="answer-title">
+                <h2 id="answer-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2z"/></svg>Human answer</h2>
+                <div id="answer" tabindex="-1"></div>
+            </section>
+            <div class="request-panes">
+                <div class="request-headings">
+                    <h2 id="calls-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 12 9-9a3 3 0 0 1 4 4L8 14m1-1 7-7a3 3 0 0 1 4 4L10 20l2 2M5 17l4-4"/></svg>MCP tool calls</h2>
+                    <h2 id="requests-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>REST requests</h2>
+                </div>
+                <div id="trace"></div>
+            </div>
+        </div>
+        <details id="about-ask">
+            <summary>How does this work?</summary>
+            <p>Weather Bridge recognizes U.S. city names, weather terms and times in your browser. It sends only the selected location and units to its own weather tools. It uses no external language model.</p>
+            <p>Ask about current conditions, active alerts, the next 1–24 hours or up to seven forecast days. Try “Will it snow in Salt Lake City this weekend?” Times follow the city. Available hours and days vary.</p>
+            <p>The human answer comes from structured MCP results. The equivalent REST requests run only when you select <strong>Run GET</strong>. A later request may see updated data.</p>
+            <p>Forecasts and warnings come from the National Weather Service. For urgent decisions, follow <a href="https://www.weather.gov/">official instructions</a>.</p>
+        </details>
+    </div>
+</main>
+<template id="call-template">
+    <div class="call-pair">
+        <section class="call-card mcp-card console">
+            <div class="call-top"><span class="call-type">MCP</span><strong class="step-name"></strong><span class="tool-state"></span></div>
+            <div class="call-code"><h3></h3><pre class="args"></pre></div>
+            <div class="call-actions">
+                <button class="copy" type="button">Copy call</button>
+                <a class="edit" href="/developer#mcp">Open in explorer ↗</a>
+            </div>
+            <details class="rpc-details">
+                <summary>JSON-RPC</summary>
+                <pre class="rpc" tabindex="0"></pre>
+                <div class="rpc-result" hidden>
+                    <h4>MCP response</h4>
+                    <pre tabindex="0"></pre>
+                </div>
+            </details>
+        </section>
+        <section class="call-card rest-card">
+            <div class="call-top"><span class="call-type">REST</span><strong class="step-name"></strong><span class="http-state" role="status"></span></div>
+            <div class="call-code"><pre class="get"></pre></div>
+            <div class="call-actions">
+                <button class="run-rest" type="button">Run GET</button>
+                <a class="edit" href="/developer#rest">Open in explorer ↗</a>
+            </div>
+            <details class="curl-details"><summary>cURL</summary>
+                <pre class="curl" tabindex="0"></pre>
+                <button class="copy" type="button">Copy cURL</button>
+            </details>
+            <details class="http-result" hidden><summary>REST response</summary>
+                <pre tabindex="0"></pre>
+            </details>
+        </section>
+    </div>
+</template>
+<footer class="wrap site-footer">
+    <div>Weather from the <a href="https://www.weather.gov/">National Weather Service</a> · Cities from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</div>
+    <a href="https://github.com/marknorgren/weather-bridge">Source on GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</footer>
+<div role="status" id="copy-status" class="toast"></div>
+<script src="/assets/ask.js"></script>
+</body>
+</html>

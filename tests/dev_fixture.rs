@@ -42,15 +42,17 @@ async fn scenarios_are_explicit_and_reachable_over_http() {
         assert!(html.contains("SYNTHETIC OFFLINE FIXTURE"), "{scenario:?}");
         assert!(html.contains(scenario.as_str()), "{scenario:?}");
         assert!(html.contains("value=\"Seattle, WA\""));
-        let developer = client
-            .get(format!("{base}/developer"))
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap();
-        assert!(developer.contains("SYNTHETIC OFFLINE FIXTURE"));
+        for path in ["/developer", "/ask"] {
+            let page = client
+                .get(format!("{base}{path}"))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+            assert!(page.contains("SYNTHETIC OFFLINE FIXTURE"), "{path}");
+        }
 
         let (status, report) = get_json(&client, &base, "/v1/weather?city=Seattle%2C%20WA").await;
         assert_eq!(status, reqwest::StatusCode::OK, "{scenario:?}");
@@ -67,7 +69,13 @@ async fn scenarios_are_explicit_and_reachable_over_http() {
 async fn development_fixture_disables_static_and_api_caching() {
     let (_fixture, base, task) = running(DevScenario::Healthy).await;
     let client = reqwest::Client::new();
-    for path in ["/", "/assets/weather.js", "/v1/cities?q=Seattle"] {
+    for path in [
+        "/",
+        "/ask",
+        "/assets/ask.js",
+        "/assets/weather.js",
+        "/v1/cities?q=Seattle",
+    ] {
         let response = client.get(format!("{base}{path}")).send().await.unwrap();
         assert_eq!(response.headers()["cache-control"], "no-store", "{path}");
     }

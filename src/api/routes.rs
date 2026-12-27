@@ -92,6 +92,22 @@ pub(super) fn router(docs_url: &DocsUrl) -> Router<Arc<Weather>> {
             page(include_str!("../../web/index.html"), PAGE_CSP, "DENY"),
         )
         .route(
+            "/ask",
+            page(include_str!("../../web/ask.html"), PAGE_CSP, "DENY"),
+        )
+        .route(
+            "/assets/ask.js",
+            asset(include_str!("../../web/ask.js"), JS),
+        )
+        .route(
+            "/assets/ask.css",
+            asset(include_str!("../../web/ask.css"), "text/css; charset=utf-8"),
+        )
+        .route(
+            "/assets/mcp.js",
+            asset(include_str!("../../frontend/mcp.js"), JS),
+        )
+        .route(
             "/developer",
             page(developer_page(docs_url), PAGE_CSP, "DENY"),
         )

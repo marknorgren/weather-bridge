@@ -82,6 +82,7 @@ mod tests {
         }
         for (method, path) in [
             ("GET", "/"),
+            ("GET", "/ask"),
             ("GET", "/developer"),
             ("GET", "/healthz"),
             ("POST", "/v1/cities?q=Seattle"),
