@@ -220,6 +220,7 @@ jobs:
           NWS_CONTACT: ${{ vars.NWS_CONTACT }}
           RESERVED_CONCURRENCY: ${{ vars.RESERVED_CONCURRENCY }}
           CLOUDFRONT_PLAN: ${{ vars.CLOUDFRONT_PLAN }}
+          DYNAMIC_RATE_MODE: ${{ vars.DYNAMIC_RATE_MODE }}
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
           OWNER_NOTIFICATION_EMAIL: ${{ secrets.OWNER_NOTIFICATION_EMAIL }}
           RESUME_STOPPED: ${{ inputs.resume_stopped }}
@@ -232,6 +233,7 @@ jobs:
             --revision "$RELEASE_REVISION")
           if [ -n "$RESERVED_CONCURRENCY" ]; then deploy+=(--concurrency "$RESERVED_CONCURRENCY"); fi
           if [ -n "$CLOUDFRONT_PLAN" ]; then deploy+=(--cloudfront-plan "$CLOUDFRONT_PLAN"); fi
+          if [ -n "$DYNAMIC_RATE_MODE" ]; then deploy+=(--dynamic-rate-mode "$DYNAMIC_RATE_MODE"); fi
           if [ -n "$CUSTOM_DOMAIN" ]; then deploy+=(--domain "$CUSTOM_DOMAIN"); fi
           if [ "$DISABLE_OWNER_NOTIFICATIONS" = 'true' ]; then
             deploy+=(--owner-email=)

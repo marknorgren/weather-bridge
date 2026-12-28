@@ -96,7 +96,8 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_deployment(self, resume_results, extra_args=(), previous_email='', stop_result=None, throttles=0,
-                       owner_configured='true', stop_results=None, simulation=None, stack_role=None):
+                       owner_configured='true', stop_results=None, simulation=None, stack_role=None,
+                       previous_parameters=()):
         driver = self.directory / 'infra/aws/deploy.py'
         driver.parent.mkdir(parents=True, exist_ok=True)
         (driver.parent / 'terraform').mkdir(exist_ok=True)
@@ -125,7 +126,8 @@ class ReleaseVerificationTests(unittest.TestCase):
                             {'OutputKey': 'FunctionUrl', 'OutputValue': outputs['function_url']},
                             {'OutputKey': 'OwnerNotificationConfigured', 'OutputValue': owner_configured},
                             {'OutputKey': 'DistributionId', 'OutputValue': 'EEXAMPLE'}],
-                            'Parameters': [{'ParameterKey': 'OwnerNotificationEmail', 'ParameterValue': previous_email}]}]}
+                            'Parameters': [{'ParameterKey': 'OwnerNotificationEmail', 'ParameterValue': previous_email},
+                                           *previous_parameters]}]}
                         if stack_role:
                             value['Stacks'][0]['RoleARN'] = stack_role
                 elif command[1:3] == ['sts', 'get-caller-identity']:
@@ -240,10 +242,31 @@ class ReleaseVerificationTests(unittest.TestCase):
         _, calls, _, _ = self.run_deployment([{'stopped': False}])
         check = next(c for c in calls if c[1:3] == ['iam', 'simulate-principal-policy'])
         self.assertIn('arn:aws:iam::123456789012:role/deploy', check)
-        for name in ('weather-bridge-guard-missed', 'generated-app', 'retired-alarm'):
+        for name in ('weather-bridge-guard-missed', 'weather-bridge-invocation-spike',
+                     'generated-app', 'retired-alarm'):
             self.assertIn('arn:aws:cloudwatch:us-east-1:123456789012:alarm:' + name, check)
         self.assertFalse(any('*' in arg for arg in check))
         self.assertLess(calls.index(check), next(i for i, c in enumerate(calls) if c[1] == 'lambda'))
+
+    def test_dynamic_limits_default_to_count_and_preserve_explicit_block(self):
+        result = [{'stopped': False}]
+        free = {'ParameterKey': 'CloudFrontPricingPlan', 'ParameterValue': 'FREE'}
+        block = {'ParameterKey': 'DynamicRateMode', 'ParameterValue': 'BLOCK'}
+        for previous, extra, expected in (
+            ((free,), (), 'COUNT'),
+            ((free, block), (), 'BLOCK'),
+            ((free, block), ('--dynamic-rate-mode', 'COUNT'), 'COUNT'),
+        ):
+            with self.subTest(previous=previous, extra=extra):
+                _, _, _, settings = self.run_deployment(
+                    result, extra_args=extra, previous_parameters=previous)
+                self.assertIn(f'dynamic_rate_mode = "{expected}"\n', settings)
+
+    def test_blocking_mode_without_free_plan_stops_before_writes(self):
+        with self.assertRaisesRegex(SystemExit, 'requires the CloudFront Free plan'):
+            self.run_deployment([], extra_args=('--dynamic-rate-mode', 'BLOCK'))
+        self.assertFalse(any(c[0] == 'terraform' or c[1:3] == ['lambda', 'invoke']
+                             for c in self.deployment_calls))
 
     def test_deployment_records_stop_before_updates_and_waits_only_for_alarm_initialization(self):
         actions, calls, sleeps, _ = self.run_deployment([

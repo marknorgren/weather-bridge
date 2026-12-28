@@ -28,6 +28,7 @@ Artifact objects are content-addressed and replaced create-before-destroy. Terra
 | `reserved_concurrency` | 1–10, default 3. Concurrency the guard restores on resume. |
 | `custom_domain` | Optional public hostname. Terraform requests its ACM certificate in us-east-1; retain the DNS validation records for renewal. See the [staged custom-domain setup](../README.md#custom-hostname-with-external-dns). |
 | `cloudfront_pricing_plan` | `PAY_AS_YOU_GO` (default) or `FREE`. `FREE` requires region us-east-1. |
+| `dynamic_rate_mode` | `COUNT` (default) or `BLOCK` for the Free plan's shared REST and MCP limits. |
 
 ## Manual inspection
 

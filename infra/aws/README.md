@@ -73,7 +73,8 @@ Bootstrap the deployment separately from the workflow:
    `DEPLOY_ROLE_ARN` (the workflow passes its configured role). No permissions
    are granted automatically. The preflight checks both
    `cloudwatch:PutMetricAlarm` and `cloudwatch:DeleteAlarms` against each
-   existing or proposed alarm ARN, including `weather-bridge-guard-missed`.
+   existing or proposed alarm ARN, including `weather-bridge-guard-missed` and
+   `weather-bridge-invocation-spike`.
    Use explicit names for new alarms. The existing generated application
    alarm is resolved from the stack. Incomplete or denied simulations block
    updates before Terraform or a guard stop. First creation and certificate
@@ -97,7 +98,8 @@ Bootstrap the deployment separately from the workflow:
 4. Configure these non-secret `weather-demo` environment variables: `AWS_ROLE_ARN`,
    `AWS_ACCOUNT_ID`, `AWS_REGION` (normally `us-east-1`), and `NWS_CONTACT`.
    Optional variables are `RESERVED_CONCURRENCY` (1-10), `CLOUDFRONT_PLAN`
-   (`PAY_AS_YOU_GO` or `FREE`), and `CUSTOM_DOMAIN`. To receive owner notices, set the optional environment secret `OWNER_NOTIFICATION_EMAIL` (private owner email; confirm its SNS subscription). Do not store it as a variable.
+   (`PAY_AS_YOU_GO` or `FREE`), `DYNAMIC_RATE_MODE` (`COUNT` or `BLOCK`), and
+   `CUSTOM_DOMAIN`. To receive owner notices, set the optional environment secret `OWNER_NOTIFICATION_EMAIL` (private owner email; confirm its SNS subscription). Do not store it as a variable.
 5. Run the workflow once with deployment disabled and inspect its checks and
    uploaded manifest. Create the repository Actions variable
    `AWS_DEPLOY_ENABLED=true` only after the role,
@@ -225,6 +227,22 @@ Every five minutes, an EventBridge rule invokes `weather-bridge-usage-guard`. Fo
 
 A stop sets `weather-bridge-demo` reserved concurrency to 0 first, then disables this stack's CloudFront distribution. A disabled distribution serves no requests. The guard can change only that function's concurrency and only that distribution. It cannot stop other functions or distributions. Only a recorded monitoring pause can recover automatically. Manual, budget, usage-limit, permission, unexpected-error, and unknown stops require explicit operator resume. The usage calculation includes the guard itself and existing resources.
 
+The `weather-bridge-invocation-spike` alarm also stops the demo when
+`weather-bridge-demo` records at least **180 invocations per minute in three
+consecutive one-minute periods**. It sends the same alarm to the guard and the
+owner topic. The guard records a locked control-alarm stop and requires this
+alarm to be `OK` before an authorized resume. This alarm watches the demo
+function only, including direct requests that reach the app. Metric delivery
+can lag, so the threshold does not cap billed invocations.
+
+Test the alarm in an isolated deployment before relying on it for a wider
+launch. Have an operator set the staging alarm to `ALARM` and verify the owner
+notification, the locked guard record, zero Lambda concurrency, and the disabled
+distribution. Once CloudWatch reports `OK`, verify that an explicit operator
+resume restores both services. The deployment driver uses fixed stack names,
+so use a separate AWS account, where those names are available, for this drill.
+Do not force the production alarm for a rehearsal.
+
 ### Compute estimate
 
 Compute is CloudWatch `Duration` × configured memory, plus **10 seconds for each estimated cold start**. Ten seconds is the on-demand Init phase limit. `Duration` excludes Init, and Lambda bills Init for all on-demand functions ([execution environment lifecycle](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html), [Init billing](https://aws.amazon.com/blogs/compute/aws-lambda-standardizes-billing-for-init-phase/)). Lambda publishes no Init duration or cold-start metric in `AWS/Lambda` ([Lambda metrics](https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html)).
@@ -285,6 +303,33 @@ CloudFront offers flat-rate plans with no overage charges, including a **$0 Free
 
 The rate limit applies only to traffic through CloudFront. Direct Function URL requests skip it. The origin header check rejects them cheaply, but they still count as Lambda invocations.
 
+Two shared WAF rules on the Free plan count traffic across all IPs over a
+five-minute window. The initial thresholds are **420 requests to `/v1/*`** and
+**180 requests to `/mcp*`**. Cached site assets remain subject to the existing
+per-IP rule. New deployments and stacks adding these rules start in `COUNT`.
+In CloudWatch, review `CountedRequests` for the `RateLimitRestTotal` and
+`RateLimitMcpTotal` rules against normal usage before enabling `BLOCK`.
+
+Promote through the usual reviewed release with `DYNAMIC_RATE_MODE=BLOCK`
+in the deployment environment or `--dynamic-rate-mode BLOCK` for the driver.
+Blocked requests receive HTTP 429 with `Retry-After: 300` and `Cache-Control: no-store`.
+The REST response keeps public browser CORS. Return to `COUNT` through the same
+deployment path if normal use exceeds the thresholds. When the option is omitted,
+the driver preserves the deployed mode. AWS WAF applies rate thresholds
+approximately.
+
+### Private-origin staging gate
+
+CloudFront supports IAM origin access control for Lambda Web Functions without
+requiring MCP clients to send a payload hash. AWS currently documents Node.js
+support and a preview Python runtime for Web Functions. The existing Rust
+binary and Lambda Web Adapter package require a separate compatibility test.
+Stage an IAM-restricted origin separately before changing production. Verify
+that unsigned direct requests are denied before the app is invoked, and that
+CloudFront still serves Weather, REST, browser Ask and a standard MCP client.
+Compare measured costs, supported regions and failure recovery with the
+current deployment before adopting it. [AWS origin access control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda-web.html) · [AWS runtime support](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-runtimes.html)
+
 ## Recovery policy
 
 The guard stores its stop reason and recovery evidence in the private artifact
@@ -298,7 +343,7 @@ operation. A manual stop must use the guard stop action to record its intent.
 | Mode | Meaning | Recovery |
 | --- | --- | --- |
 | `running` | Guard-confirmed configured concurrency and enabled distribution | Continue account-wide checks. |
-| `paused` | A recognized temporary usage-read error stopped both services | Two consecutive full scheduled checks below every limit, then verify the budget and both control alarms before resume. |
+| `paused` | A recognized temporary usage-read error stopped both services | Two consecutive full scheduled checks below every limit, then verify the budget and all control alarms before resume. |
 | `locked` | Manual, budget, usage-limit, permission, unexpected-error, unknown, or interrupted-resume stop | Explicit operator resume after the cause is resolved. |
 
 The five-minute schedule supplies its native event identity and timestamp.
@@ -344,8 +389,8 @@ Run `AWS_PROFILE=your-profile AWS_REGION=us-east-1 just recovery-status` with
 Node.js 22.18+ and AWS CLI v2. This command uses seven read calls and never
 invokes the guard, assumes a role, applies Terraform or changes traffic.
 It checks the stack, schedule, recent guard report, reserved concurrency,
-distribution and three named alarms. The missed-run alarm is advisory and
-does not change the guard's two control alarms. The report omits raw log
+distribution and four named alarms. The missed-run alarm is advisory and
+does not change the guard's three control alarms. The report omits raw log
 messages and origin configuration.
 
 The caller needs CloudFormation DescribeStacks and DescribeStackResource,

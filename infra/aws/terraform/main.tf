@@ -98,6 +98,7 @@ resource "aws_cloudformation_stack" "demo" {
     ReservedConcurrency    = var.reserved_concurrency
     OriginVerifySecret     = var.origin_verify_secret
     CloudFrontPricingPlan  = var.cloudfront_pricing_plan
+    DynamicRateMode        = var.dynamic_rate_mode
     CustomDomain           = var.custom_domain
     CertificateArn         = var.custom_domain == "" ? "" : aws_acm_certificate.public[0].arn
     OwnerNotificationEmail = var.owner_notification_email
@@ -109,6 +110,10 @@ resource "aws_cloudformation_stack" "demo" {
       # CLOUDFRONT-scope WAF web ACLs, which the Free plan requires, exist only in us-east-1.
       condition     = var.cloudfront_pricing_plan != "FREE" || var.region == "us-east-1"
       error_message = "The CloudFront Free plan requires region us-east-1."
+    }
+    precondition {
+      condition     = var.dynamic_rate_mode == "COUNT" || var.cloudfront_pricing_plan == "FREE"
+      error_message = "Blocking dynamic WAF limits requires the CloudFront Free plan."
     }
   }
 }

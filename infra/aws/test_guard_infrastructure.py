@@ -82,6 +82,59 @@ class GuardInfrastructureTests(unittest.TestCase):
             self.assertIn({'Ref': 'GuardTopic'}, props['AlarmActions'])
             self.assertIn({'Ref': 'OwnerTopic'}, props['AlarmActions'])
 
+    def test_dynamic_limits_start_in_count_mode_and_can_return_429(self):
+        mode = TEMPLATE['Parameters']['DynamicRateMode']
+        self.assertEqual(mode['Default'], 'COUNT')
+        self.assertEqual(mode['AllowedValues'], ['COUNT', 'BLOCK'])
+        self.assertEqual(TEMPLATE['Conditions']['BlockDynamicTraffic'], {
+            'Fn::Equals': [{'Ref': 'DynamicRateMode'}, 'BLOCK']})
+        rules = RESOURCES['WebAcl']['Properties']['Rules']
+        ip, rest, mcp = rules
+        self.assertEqual(ip['Action'], {'Block': {}})
+        self.assertEqual(ip['Statement']['RateBasedStatement']['AggregateKeyType'], 'IP')
+        for rule, prefix in ((rest, '/v1/'), (mcp, '/mcp')):
+            condition, block, count = rule['Action']['Fn::If']
+            self.assertEqual(condition, 'BlockDynamicTraffic')
+            self.assertEqual(count, {'Count': {}})
+            response = block['Block']['CustomResponse']
+            self.assertEqual(response['ResponseCode'], 429)
+            headers = {item['Name']: item['Value'] for item in response['ResponseHeaders']}
+            self.assertEqual(headers['Cache-Control'], 'no-store')
+            self.assertEqual(headers['Retry-After'], '300')
+            if rule is rest:
+                self.assertEqual(headers['Access-Control-Allow-Origin'], '*')
+            else:
+                self.assertNotIn('Access-Control-Allow-Origin', headers)
+            rate = rule['Statement']['RateBasedStatement']
+            self.assertEqual(rate['AggregateKeyType'], 'CONSTANT')
+            self.assertEqual(rate['EvaluationWindowSec'], 300)
+            path = rate['ScopeDownStatement']['ByteMatchStatement']
+            self.assertEqual(path['FieldToMatch'], {'UriPath': {}})
+            self.assertEqual(path['PositionalConstraint'], 'STARTS_WITH')
+            self.assertEqual(path['SearchString'], prefix)
+        self.assertLess(mcp['Statement']['RateBasedStatement']['Limit'],
+                        rest['Statement']['RateBasedStatement']['Limit'])
+
+    def test_invocation_spike_alarm_monitors_only_the_app_and_can_request_shutdown(self):
+        props = RESOURCES['AppInvocationSpikeAlarm']['Properties']
+        name = 'weather-bridge-invocation-spike'
+        self.assertEqual(props['AlarmName'], name)
+        self.assertEqual((props['Namespace'], props['MetricName']), ('AWS/Lambda', 'Invocations'))
+        self.assertEqual(props['Dimensions'], [{'Name': 'FunctionName', 'Value': {'Ref': 'AppFunction'}}])
+        self.assertEqual((props['Period'], props['EvaluationPeriods'], props['DatapointsToAlarm']), (60, 3, 3))
+        self.assertEqual(props['Threshold'], 180)
+        self.assertEqual(props['TreatMissingData'], 'notBreaching')
+        self.assertEqual(props['AlarmActions'], [{'Ref': 'GuardTopic'}, {'Ref': 'OwnerTopic'}])
+        alarm_arn = {'Fn::Sub': ('arn:${AWS::Partition}:cloudwatch:${AWS::Region}:'
+                               '${AWS::AccountId}:alarm:' + name)}
+        for topic in ('GuardTopicPolicy', 'OwnerTopicPolicy'):
+            policies = RESOURCES[topic]['Properties']['PolicyDocument']['Statement']
+            cloudwatch = next(s for s in policies if s['Principal']['Service'] == 'cloudwatch.amazonaws.com')
+            self.assertIn(alarm_arn, cloudwatch['Condition']['ArnEquals']['aws:SourceArn'])
+        guard_policies = RESOURCES['GuardRole']['Properties']['Policies'][0]['PolicyDocument']['Statement']
+        describe = next(s for s in guard_policies if 'cloudwatch:DescribeAlarms' in s.get('Action', []))
+        self.assertIn(alarm_arn, describe['Resource'])
+
     def test_missed_guard_runs_email_the_owner_without_stopping_the_app(self):
         props = RESOURCES['GuardMissedAlarm']['Properties']
         self.assertEqual(props['AlarmName'], 'weather-bridge-guard-missed')

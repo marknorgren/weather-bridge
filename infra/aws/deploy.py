@@ -70,6 +70,8 @@ parser.add_argument('--concurrency', type=int, default=3, choices=range(1, 11), 
 parser.add_argument('--cloudfront-plan', choices=['PAY_AS_YOU_GO', 'FREE'],
                     help='CloudFront pricing: preserve the existing plan (PAY_AS_YOU_GO for a new demo), or the $0 '
                          'flat-rate Free plan. Check eligibility first; see infra/aws/README.md.')
+parser.add_argument('--dynamic-rate-mode', choices=['COUNT', 'BLOCK'],
+                    help='Shared API and MCP WAF limits on the Free plan (preserve existing mode, initially COUNT)')
 parser.add_argument('--domain', help='Optional custom hostname; omitted preserves the existing hostname')
 parser.add_argument('--owner-email', type=owner_email,
                     help='Owner notification email; required again when the deployed value is masked, empty disables delivery')
@@ -186,7 +188,8 @@ def public_origin(url):
 
 parameters = {'profile': args.profile, 'region': args.region, 'nws_contact': args.contact, 'public_origin': '',
               'origin_host': '', 'origin_verify_secret': origin_verify_secret(),
-              'reserved_concurrency': args.concurrency, 'cloudfront_pricing_plan': args.cloudfront_plan or 'PAY_AS_YOU_GO'}
+              'reserved_concurrency': args.concurrency, 'cloudfront_pricing_plan': args.cloudfront_plan or 'PAY_AS_YOU_GO',
+              'dynamic_rate_mode': args.dynamic_rate_mode or 'COUNT'}
 previous_email = next((p['ParameterValue'] for p in existing.get('weather-bridge-demo', {}).get('Parameters', [])
                        if p['ParameterKey'] == 'OwnerNotificationEmail'), '')
 if args.owner_email is None and re.fullmatch(r'\*+', previous_email):
@@ -205,8 +208,13 @@ if 'weather-bridge-demo' in existing:
     if args.cloudfront_plan is None:
         parameters['cloudfront_pricing_plan'] = next((p['ParameterValue'] for p in existing['weather-bridge-demo'].get('Parameters', [])
                                                      if p['ParameterKey'] == 'CloudFrontPricingPlan'), 'PAY_AS_YOU_GO')
+    if args.dynamic_rate_mode is None:
+        parameters['dynamic_rate_mode'] = next((p['ParameterValue'] for p in existing['weather-bridge-demo'].get('Parameters', [])
+                                                if p['ParameterKey'] == 'DynamicRateMode'), 'COUNT')
 else:
     previous_domain = ''
+if parameters['cloudfront_pricing_plan'] != 'FREE' and parameters['dynamic_rate_mode'] != 'COUNT':
+    raise SystemExit('Blocking dynamic WAF limits requires the CloudFront Free plan; the demo was not changed.')
 parameters['custom_domain'] = previous_domain if args.domain is None else args.domain.strip().lower()
 if previous_domain and parameters['custom_domain'] and parameters['custom_domain'] != previous_domain:
     raise SystemExit('Changing an existing hostname requires a separate certificate migration; the demo was not changed.')

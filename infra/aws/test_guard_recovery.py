@@ -273,6 +273,24 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.concurrency, 3)
         self.assertEqual(self.state['mode'], 'running')
 
+    def test_invocation_spike_locks_the_demo_until_operator_resume_and_alarm_clear(self):
+        name = 'weather-bridge-invocation-spike'
+        arn = f'arn:{guard.PARTITION}:cloudwatch:{guard.REGION}:{guard.ACCOUNT_ID}:alarm:{name}'
+        event = self.signal('app-spike', message=json.dumps({'AlarmArn': arn}))
+        guard.handler(event, None)
+        self.assertEqual((self.state['mode'], self.state['reason']), ('locked', 'control_alarm'))
+        self.assertEqual(self.concurrency, 0)
+        self.assertFalse(self.enabled)
+        self.check(5)
+        self.check(10)
+        self.assertEqual(self.concurrency, 0)
+        with patch.object(guard, 'recovery_blocker', return_value='control_alarm'):
+            guard.handler({'action': 'resume'}, None)
+        self.assertEqual(self.concurrency, 0)
+        self.assertFalse(self.enabled)
+        guard.handler({'action': 'resume'}, None)
+        self.assertEqual((self.state['mode'], self.concurrency, self.enabled), ('running', 3, True))
+
     def test_foreign_topic_or_malformed_signal_is_locked(self):
         with self.assertRaises(ValueError):
             guard.handler(self.signal(topic='arn:foreign'), None)

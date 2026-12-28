@@ -48,6 +48,15 @@
       ],
       "Description": "PAY_AS_YOU_GO uses the CloudFront always-free tier, guarded by the usage guard. FREE subscribes the distribution to the $0 flat-rate plan with an IP rate limit (us-east-1 only; ineligible on Free account plans). See infra/aws/README.md."
     },
+    "DynamicRateMode": {
+      "Type": "String",
+      "Default": "COUNT",
+      "AllowedValues": [
+        "COUNT",
+        "BLOCK"
+      ],
+      "Description": "Observe or enforce the shared REST and MCP WAF limits on the Free plan."
+    },
     "CustomDomain": {
       "Type": "String",
       "Default": "",
@@ -258,6 +267,9 @@
                     },
                     {
                       "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-schedule-failure"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-invocation-spike"
                     }
                   ]
                 },
@@ -547,10 +559,7 @@
             {
               "Effect": "Allow",
               "Principal": {
-                "Service": [
-                  "budgets.amazonaws.com",
-                  "cloudwatch.amazonaws.com"
-                ]
+                "Service": "budgets.amazonaws.com"
               },
               "Action": "sns:Publish",
               "Resource": {
@@ -561,6 +570,36 @@
                   "aws:SourceAccount": {
                     "Ref": "AWS::AccountId"
                   }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudwatch.amazonaws.com"
+              },
+              "Action": "sns:Publish",
+              "Resource": {
+                "Ref": "GuardTopic"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnEquals": {
+                  "aws:SourceArn": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-guard-error"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-schedule-failure"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-invocation-spike"
+                    }
+                  ]
                 }
               }
             }
@@ -699,6 +738,44 @@
         "AlarmName": "weather-bridge-schedule-failure"
       }
     },
+    "AppInvocationSpikeAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": [
+        "GuardTopicPolicy",
+        "GuardSubscription",
+        "GuardTopicPermission",
+        "OwnerTopicPolicy"
+      ],
+      "Properties": {
+        "AlarmName": "weather-bridge-invocation-spike",
+        "AlarmDescription": "Stop Weather Bridge on sustained app Lambda invocation spikes",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "AppFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 3,
+        "Threshold": 180,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "GuardTopic"
+          },
+          {
+            "Ref": "OwnerTopic"
+          }
+        ]
+      }
+    },
     "GuardMissedAlarm": {
       "Type": "AWS::CloudWatch::Alarm",
       "Properties": {
@@ -804,6 +881,122 @@
               "SampledRequestsEnabled": false,
               "CloudWatchMetricsEnabled": true,
               "MetricName": "RateLimitPerIp"
+            }
+          },
+          {
+            "Name": "RateLimitRestTotal",
+            "Priority": 1,
+            "Action": {
+              "Fn::If": [
+                "BlockDynamicTraffic",
+                {
+                  "Block": {
+                    "CustomResponse": {
+                      "ResponseCode": 429,
+                      "ResponseHeaders": [
+                        {
+                          "Name": "Cache-Control",
+                          "Value": "no-store"
+                        },
+                        {
+                          "Name": "Retry-After",
+                          "Value": "300"
+                        },
+                        {
+                          "Name": "Access-Control-Allow-Origin",
+                          "Value": "*"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Count": {}
+                }
+              ]
+            },
+            "Statement": {
+              "RateBasedStatement": {
+                "Limit": 420,
+                "EvaluationWindowSec": 300,
+                "AggregateKeyType": "CONSTANT",
+                "ScopeDownStatement": {
+                  "ByteMatchStatement": {
+                    "FieldToMatch": {
+                      "UriPath": {}
+                    },
+                    "PositionalConstraint": "STARTS_WITH",
+                    "SearchString": "/v1/",
+                    "TextTransformations": [
+                      {
+                        "Priority": 0,
+                        "Type": "NONE"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "VisibilityConfig": {
+              "SampledRequestsEnabled": false,
+              "CloudWatchMetricsEnabled": true,
+              "MetricName": "RateLimitRestTotal"
+            }
+          },
+          {
+            "Name": "RateLimitMcpTotal",
+            "Priority": 2,
+            "Action": {
+              "Fn::If": [
+                "BlockDynamicTraffic",
+                {
+                  "Block": {
+                    "CustomResponse": {
+                      "ResponseCode": 429,
+                      "ResponseHeaders": [
+                        {
+                          "Name": "Cache-Control",
+                          "Value": "no-store"
+                        },
+                        {
+                          "Name": "Retry-After",
+                          "Value": "300"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Count": {}
+                }
+              ]
+            },
+            "Statement": {
+              "RateBasedStatement": {
+                "Limit": 180,
+                "EvaluationWindowSec": 300,
+                "AggregateKeyType": "CONSTANT",
+                "ScopeDownStatement": {
+                  "ByteMatchStatement": {
+                    "FieldToMatch": {
+                      "UriPath": {}
+                    },
+                    "PositionalConstraint": "STARTS_WITH",
+                    "SearchString": "/mcp",
+                    "TextTransformations": [
+                      {
+                        "Priority": 0,
+                        "Type": "NONE"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "VisibilityConfig": {
+              "SampledRequestsEnabled": false,
+              "CloudWatchMetricsEnabled": true,
+              "MetricName": "RateLimitMcpTotal"
             }
           }
         ],
@@ -1102,6 +1295,9 @@
                     },
                     {
                       "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-guard-missed"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:weather-bridge-invocation-spike"
                     }
                   ]
                 }
@@ -1174,6 +1370,14 @@
     }
   },
   "Conditions": {
+    "BlockDynamicTraffic": {
+      "Fn::Equals": [
+        {
+          "Ref": "DynamicRateMode"
+        },
+        "BLOCK"
+      ]
+    },
     "UseFreePlan": {
       "Fn::Equals": [
         {
